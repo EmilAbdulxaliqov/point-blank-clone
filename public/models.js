@@ -615,7 +615,347 @@ export function library() {
     )
   return finish()
 }
+// Coordinates in the plane of the blade, ordered from the guard around the tip.
+const outlines = [
+  [
+    [-0.024, 0],
+    [-0.02, 0.049],
+    [-0.046, 0.093],
+    [-0.098, 0.12],
+    [-0.157, 0.122],
+    [-0.212, 0.106],
+    [-0.251, 0.085],
+    [-0.215, 0.145],
+    [-0.159, 0.179],
+    [-0.097, 0.191],
+    [-0.03, 0.174],
+    [0.017, 0.131],
+    [0.039, 0.075],
+    [0.028, 0],
+  ],
+  [
+    [-0.016, 0],
+    [-0.054, 0.068],
+    [0, 0.277],
+    [0.054, 0.068],
+    [0.016, 0],
+  ],
+  [
+    [-0.033, 0],
+    [-0.039, 0.061],
+    [-0.027, 0.222],
+    [0, 0.303],
+    [0.027, 0.222],
+    [0.039, 0.061],
+    [0.033, 0],
+  ],
+  [
+    [-0.022, 0],
+    [-0.022, 0.166],
+    [-0.17, 0.125],
+    [-0.186, 0.183],
+    [-0.175, 0.276],
+    [-0.135, 0.244],
+    [0.062, 0.244],
+    [0.083, 0.191],
+    [0.02, 0.178],
+    [0.02, 0],
+  ],
+  [
+    [-0.026, 0],
+    [-0.049, 0.119],
+    [-0.124, 0.21],
+    [-0.148, 0.307],
+    [-0.125, 0.352],
+    [-0.089, 0.316],
+    [0.007, 0.184],
+    [0.032, 0.097],
+    [0.026, 0],
+  ],
+  [
+    [-0.02, 0],
+    [-0.022, 0.333],
+    [0.021, 0.413],
+    [0.024, 0],
+  ],
+]
+function gear(view, n) {
+  const { box, tube, ball, part, finish } = kit()
+  const w = guns[n],
+    paint = w.color,
+    dark = 0x11151b,
+    edge = 0x8a969e
+  let length = 0.24
+  const ring = (x, y, z, r, col) =>
+    part(
+      new T.TorusGeometry(r, 0.006, 6, 20),
+      col,
+      x,
+      y,
+      z,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      metal,
+    )
+  if (w.type === 'pistol') {
+    const len = [0.255, 0.35, 0.268, 0.23, 0.255, 0.327][n - 8]
+    length = len + (w.quiet ? 0.17 : 0)
+    const revolver = n === 9,
+      twin = n === 12
+    const slide = revolver ? edge : steel
+    box(dark, 0, -0.082, 0.002, 0.075, 0.18, 0.099, -0.23)
+    box(steel, 0, -0.171, 0.022, 0.085, 0.024, 0.11, -0.23)
+    box(ink, 0, -0.025, -0.062, 0.078, 0.047, 0.225)
+    box(
+      slide,
+      0,
+      0.014,
+      -(len - 0.055) / 2,
+      0.081,
+      0.062,
+      len + 0.055,
+      0,
+      0,
+      0,
+      metal,
+    )
+    box(ink, 0, 0.047, -0.066, 0.068, 0.01, 0.162)
+    for (const s of [-1, 1]) {
+      box(paint, s * 0.041, 0.026, -0.5 * len, 0.004, 0.012, len * 0.88)
+      box(dark, s * 0.024, 0.06, 0.024, 0.019, 0.026, 0.032)
+      box(paint, s * 0.024, 0.063, 0.041, 0.008, 0.008, 0.003, 0, 0, 0, light)
+      for (let i = 0; i < 5; i++)
+        box(
+          dark,
+          s * 0.041,
+          0.009,
+          0.039 - 0.012 * i,
+          0.004,
+          0.045,
+          0.006,
+          -0.28,
+        )
+      if (twin)
+        tube(
+          ink,
+          s * 0.033,
+          0.017,
+          -0.191,
+          0.062,
+          0.17,
+          0.062,
+          pi / 2,
+          0,
+          0,
+          metal,
+        )
+    }
+    box(paint, 0, 0.057, -len + 0.023, 0.009, 0.024, 0.022)
+    box(ink, 0, -0.064, -0.123, 0.019, 0.052, 0.016)
+    box(steel, 0, -0.09, -0.079, 0.021, 0.01, 0.094)
+    if (revolver) {
+      tube(ink, 0, -0.018, -0.082, 0.124, 0.112, 0.124, pi / 2)
+      for (let i = 0; i < 6; i++)
+        tube(
+          edge,
+          0.046 * Math.sin((pi * i) / 3),
+          -0.018 + 0.046 * Math.cos((pi * i) / 3),
+          -0.083,
+          0.032,
+          0.088,
+          0.032,
+          pi / 2,
+          0,
+          0,
+          metal,
+        )
+    }
+    if (w.quiet) {
+      tube(dark, 0, 0.015, -len - 0.082, 0.079, 0.186, 0.079, pi / 2)
+      for (let i = 0; i < 3; i++)
+        tube(
+          steel,
+          0,
+          0.015,
+          -len - 0.044 * i - 0.024,
+          0.081,
+          0.008,
+          0.081,
+          pi / 2,
+        )
+    }
+    if (n === 11) box(steel, 0, -0.214, 0.036, 0.076, 0.102, 0.098, -0.23)
+    if (n === 13) {
+      for (const s of [-1, 1])
+        box(ink, s * 0.043, 0.09, -0.038, 0.013, 0.081, 0.074)
+      box(ink, 0, 0.132, -0.038, 0.098, 0.012, 0.074)
+      box(paint, 0, 0.092, -0.057, 0.079, 0.069, 0.009, 0, 0, 0, glass)
+    }
+  } else if (w.type === 'blade') {
+    tube(ink, 0, -0.046, 0, 0.054, 0.194, 0.056)
+    for (let i = 0; i < 8; i++)
+      tube(
+        i === 0 || i === 7 ? paint : steel,
+        0,
+        0.026 - i * 0.022,
+        0,
+        0.061,
+        0.01,
+        0.061,
+      )
+    if (n === 14 || n === 15) ring(0, -0.17, 0, 0.031, paint)
+    if (n !== 17)
+      box(steel, 0, 0.044, 0, n === 16 ? 0.167 : 0.097, 0.018, 0.059)
+    const outline = outlines[n - 14]
+    function facet(points, z, depth, col, bevel) {
+      const shape = new T.Shape(points.map(([x, y]) => new T.Vector2(x, y)))
+      const g = new T.ExtrudeGeometry(shape, {
+        depth,
+        bevelEnabled: true,
+        bevelSize: bevel,
+        bevelThickness: bevel,
+        bevelSegments: 1,
+      })
+      g.setIndex(
+        Array.from({ length: g.attributes.position.count }, (_, i) => i),
+      )
+      part(g, col, 0, 0.044, z, 1, 1, 1, 0, 0, 0, metal)
+      g.dispose()
+    }
+    facet(outline, -0.005, 0.01, 0xcad4dc, 0.005)
+    facet(
+      outline.map(([x, y]) =>
+        n === 14
+          ? [x * 0.94, y * 0.92 + 0.008]
+          : n === 17
+            ? [x * 0.95, y * 0.96]
+            : [x * 0.9 + 0.002, y * 0.96],
+      ),
+      -0.011,
+      0.022,
+      steel,
+      0.001,
+    )
+    const spine =
+      n === 14
+        ? [
+            [0.011, 0.011],
+            [0.017, 0.064],
+            [-0.014, 0.125],
+            [-0.082, 0.159],
+            [-0.148, 0.151],
+            [-0.086, 0.148],
+            [-0.022, 0.116],
+            [0.007, 0.062],
+            [0, 0.011],
+          ]
+        : n === 18
+          ? [
+              [0.01, 0.01],
+              [0.001, 0.119],
+              [-0.084, 0.25],
+              [-0.012, 0.113],
+              [-0.004, 0.01],
+            ]
+          : [
+              [0, 0.014],
+              [-0.008, 0.065],
+              [0, outline[2][1] * 0.77],
+              [0.008, 0.065],
+            ]
+    facet(spine, -0.013, 0.026, paint, 0.0006)
+  } else {
+    if (n === 20) {
+      ball(ink, 0, 0, 0, 0.153, 0.189, 0.153)
+      for (let i = 0; i < 10; i++)
+        for (let row = -1; row <= 1; row++) {
+          const a = (pi * i) / 5,
+            r = row ? 0.061 : 0.071
+          box(
+            0x555744,
+            r * Math.sin(a),
+            row * 0.046,
+            r * Math.cos(a),
+            0.038,
+            0.039,
+            0.019,
+            0,
+            a,
+          )
+        }
+    } else {
+      tube(steel, 0, 0, 0, 0.146, 0.18, 0.146, 0, 0, 0, metal)
+      tube(ink, 0, 0, 0, 0.15, 0.115, 0.15)
+      if (w.heal) {
+        for (const r of [0, pi / 2])
+          box(paint, 0, 0, 0.076, 0.022, 0.068, 0.004, 0, 0, r, light)
+      } else
+        for (let j = -2; j <= 2; j++)
+          box(
+            paint,
+            j * 0.018,
+            0,
+            0.076,
+            0.009,
+            0.069 - Math.abs(j) * 0.017,
+            0.005,
+            0,
+            0,
+            0,
+            light,
+          )
+    }
+    for (const s of [-1, 1]) tube(paint, 0, s * 0.065, 0, 0.157, 0.011, 0.157)
+    tube(ink, 0, 0.098, 0, 0.081, 0.039, 0.081)
+    box(edge, 0.018, 0.124, 0, 0.12, 0.013, 0.044)
+    box(steel, 0.091, 0.055, 0, 0.016, 0.143, 0.044, 0, 0, 0.268)
+    ring(-0.052, 0.104, 0.034, 0.028, edge)
+  }
+  if (view) {
+    const y =
+      w.type === 'pistol' ? -0.108 : w.type === 'blade' ? -0.051 : -0.065
+    const x = w.type === 'grenade' ? 0.065 : 0.036
+    tube(
+      0x434439,
+      x + 0.082,
+      y - 0.123,
+      0.142,
+      0.176,
+      0.37,
+      0.16,
+      -0.89,
+      0,
+      0.53,
+    )
+    tube(ink, x + 0.045, y - 0.065, 0.087, 0.179, 0.062, 0.164, -0.89, 0, 0.53)
+    ball(0x252729, x, y, 0.029, 0.149, 0.166, 0.147)
+    for (let j = 0; j < 4; j++) {
+      const h = y + 0.054 - 0.036 * j
+      ball(0x303235, x - 0.043, h, -0.044, 0.124, 0.049, 0.067)
+      box(0x474641, x + 0.003, h, -0.056, 0.046, 0.032, 0.052, 0, 0.43)
+    }
+    ball(
+      0x3b3a35,
+      x - 0.071,
+      y + 0.034,
+      0.045,
+      0.068,
+      0.062,
+      0.131,
+      -0.26,
+      -0.2,
+    )
+  }
+  const model = finish()
+  model.userData.length = length
+  return model
+}
 export function rifle(view, index = 0) {
+  if (index >= 8) return gear(view, index)
   const { box, tube, ball, part, finish } = kit()
   const tan = guns[index].color,
     night = 0x111416,
@@ -810,15 +1150,26 @@ export function operator(team, gun) {
     ball(uniform, s * 0.29, 1.208, -0.169, 0.205, 0.229, 0.48, 0.63)
     ball(ink, s * 0.185, 1.19, -0.39, 0.197, 0.175, 0.388, -0.48, -s * 0.663)
   }
-  const root = finish(),
+  const torso = finish(),
+    root = new T.Group(),
     legs = []
+  root.add(torso)
   for (const s of [-1, 1]) {
     const k = kit()
     k.tube(uniform, 0, -0.215, 0, 0.235, 0.42, 0.25)
-    k.tube(steel, 0, -0.571, 0, 0.207, 0.37, 0.22)
-    k.box(ink, 0, -0.409, -0.096, 0.184, 0.21, 0.13)
-    k.box(ink, 0, -0.733, -0.048, 0.223, 0.184, 0.341)
-    const leg = k.finish()
+    const leg = k.finish(),
+      shin = kit()
+    shin.tube(steel, 0, -0.171, 0, 0.207, 0.37, 0.22)
+    shin.box(ink, 0, -0.009, -0.096, 0.184, 0.21, 0.13)
+    const lower = shin.finish(),
+      boot = kit()
+    boot.box(ink, 0, 0, -0.048, 0.223, 0.184, 0.341)
+    leg.foot = boot.finish()
+    leg.foot.position.y = -0.333
+    lower.add(leg.foot)
+    lower.position.y = -0.4
+    leg.knee = lower
+    leg.add(lower)
     leg.position.set(0.152 * s, 0.83, 0)
     root.add(leg)
     legs.push(leg)
@@ -826,5 +1177,5 @@ export function operator(team, gun) {
   const weapon = gun.clone()
   weapon.position.set(0.124, 1.32, -0.34)
   root.add(weapon)
-  return { root, legs, weapon }
+  return { root, legs, weapon, torso, duck: 0 }
 }

@@ -1,7 +1,7 @@
 import { guns } from './arsenal.js'
 import * as T from 'three'
 import { library, rifle, operator } from './models.js'
-import { EYE, blocks, dir, wallHit } from './world.js'
+import { eyeHeight, DUCK, blocks, dir, wallHit } from './world.js'
 
 const colors = ['#5bbcff', '#ff6447']
 const radar = document.querySelector('#radar').getContext('2d')
@@ -86,6 +86,18 @@ export function engine() {
     models = []
   let gun,
     slot = -1
+  // Prepare the next view model during spare frame time, never in one large batch.
+  if (window.requestIdleCallback) {
+    let next = 0
+    function warm(deadline) {
+      if (deadline.timeRemaining() > 5) {
+        models[next] ??= rifle(true, next)
+        next++
+      }
+      if (next < guns.length) window.requestIdleCallback(warm)
+    }
+    window.requestIdleCallback(warm)
+  }
   const scope = document.querySelector('#scope')
   const perf = document.querySelector('#fps')
   const flash = new T.Mesh(
@@ -102,6 +114,16 @@ export function engine() {
     zoom = kick = 0
     slot = n
     gun = models[n] ??= rifle(true, n)
+    const type = guns[n].type
+    gun.scale.setScalar(
+      type === 'blade'
+        ? 0.8
+        : type === 'grenade'
+          ? 0.73
+          : type === 'pistol'
+            ? 0.86
+            : 1,
+    )
     flash.position.z = -gun.userData.length - 0.05
     flash.material.color.set(guns[n].color)
     flare.color.copy(flash.material.color)
@@ -220,7 +242,7 @@ export function engine() {
     const slot = sparks[impactSlot++ % count]
     slot.point.fromArray(event.end)
     const toward = tip
-      .set(source.x, source.y + EYE, source.z)
+      .set(source.x, source.y + eyeHeight(source), source.z)
       .sub(slot.point)
       .normalize()
     slot.point.addScaledVector(toward, 0.06)
@@ -272,19 +294,103 @@ export function engine() {
       positions.needsUpdate = tint.needsUpdate = true
     }
   }
-  let cursor = 0
+  // Flight snapshots drive the same spinning model for all players.
+  const flying = new Map()
+  const blasts = Array.from({ length: 6 }, () => {
+    const mesh = new T.Mesh(
+      new T.SphereGeometry(1, 18, 10),
+      new T.MeshBasicMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: T.DoubleSide,
+        blending: T.AdditiveBlending,
+      }),
+    )
+    const ring = new T.Mesh(
+      new T.RingGeometry(0.97, 1, 48),
+      mesh.material.clone(),
+    )
+    ring.rotation.x = -Math.PI / 2
+    ring.visible = mesh.visible = false
+    scene.add(mesh, ring)
+    return { mesh, ring, age: 1 }
+  })
+  function ordnance(items, dt, lerp) {
+    for (const [id, obj] of flying)
+      if (!items.some((i) => i.id === id)) {
+        scene.remove(obj)
+        flying.delete(id)
+      }
+    for (const item of items) {
+      let obj = flying.get(item.id)
+      if (!obj) {
+        obj = third[item.gun].clone()
+        obj.position.fromArray(item.pos)
+        flying.set(item.id, obj)
+        scene.add(obj)
+      }
+      obj.position.lerp(vec.fromArray(item.pos), lerp)
+      obj.rotation.set(item.age * 19, 0.37, item.age * 5)
+    }
+    for (const b of blasts) {
+      if (!b.mesh.visible) continue
+      const t = Math.min(1, b.age / 0.46)
+      const fade = (1 - t) ** 2
+      b.mesh.scale.setScalar(b.radius * (0.05 + 0.95 * (1 - fade)))
+      b.ring.scale.setScalar(b.radius * (1 - fade))
+      b.mesh.material.opacity = 0.26 * fade
+      b.ring.material.opacity = 0.91 * fade
+      b.mesh.visible = b.ring.visible = t < 1
+      b.age += dt
+    }
+  }
+  let cursor = 0,
+    blastCursor = 0,
+    stow = 0,
+    swing = 1,
+    throwing = false,
+    travel = 0,
+    duck = 0
+
   function fire(e, me, ps) {
+    const w = guns[e.gun]
+    if (e.action === 'blast') {
+      const b = blasts[blastCursor++ % blasts.length]
+      b.radius = w.radius
+      b.age = 0
+      for (const part of [b.ring, b.mesh]) {
+        part.position.fromArray(e.end)
+        part.material.color.set(w.color)
+        part.visible = true
+      }
+      return
+    }
+    if (e.action === 'throw' || e.action === 'slash') {
+      if (e.id === me.id && me.gun === e.gun) {
+        swing = 0
+        throwing = e.action === 'throw'
+      }
+      const a = actors[e.id]
+      a.swing = 1
+    }
     if (!e.end) return
     impact(e, ps[e.id])
+    if (e.action) return
     if (e.id === me.id && !e.secondary && e.gun === me.gun) {
-      kick = [1, 1.65, 0.82, 0.64, 1.5, 1.1, 0.77, 1.24][e.gun]
+      kick = [
+        1, 1.65, 0.82, 0.64, 1.5, 1.1, 0.77, 1.24, 0.88, 1.46, 0.65, 0.67, 1.36,
+        1.05,
+      ][e.gun]
     }
+    if (w.quiet) return
     if (e.id === me.id && !e.from && ![2, 5, 6, 7].includes(e.gun)) return
     const p = ps[e.id],
       v = dir(p.yaw, p.pitch)
     const r = rays[cursor++ % rays.length],
       buf = r.line.geometry.attributes.position
-    buf.array.set(e.from || [p.x + v[0], p.y + 1.34 + v[1], p.z + v[2]])
+    buf.array.set(
+      e.from || [p.x + v[0], p.y + eyeHeight(p) - 0.24 + v[1], p.z + v[2]],
+    )
     buf.array.set(e.end, 3)
     buf.needsUpdate = true
     r.line.visible = true
@@ -318,26 +424,46 @@ export function engine() {
     frames = 0
     start = now
   }
-  function draw(dt, ps, me, aim) {
+  let handYaw = 0,
+    handPitch = 0
+  function draw(dt, ps, me, aim, items = [], requested = me.gun) {
     const now = performance.now(),
       refresh = now >= hudAt
     measure(now)
-    select(me.gun)
-    const w = guns[me.gun]
+    if (life !== me.life || !gun) {
+      handYaw = aim.yaw
+      handPitch = aim.pitch
+      select(me.gun)
+      stow = kick = duck = travel = zoom = 0
+      swing = 1
+    }
+    // Draw the new model only when the old one has cleared the viewport.
+    if (slot !== requested || slot !== me.gun) {
+      stow = Math.min(1, stow + dt / 0.135)
+      if (stow === 1 && me.gun === requested) {
+        select(me.gun)
+        swing = 1
+      }
+    } else stow = Math.max(0, stow - dt / 0.185)
+    const w = guns[slot]
     const lerp = 1 - Math.exp(-dt * 18)
     // Keep the optical centre and projection fixed throughout the bolt cycle.
-    const scoped = me.gun === 1 && aim.ads && !!me.hp && !me.swap
-    if (me.gun === 1) zoom = scoped ? 1 : 0
+    const scoped = slot === 1 && me.gun === 1 && aim.ads && !!me.hp && !me.swap
+    if (slot === 1) zoom = scoped ? 1 : 0
     else
       zoom += ((aim.ads && !me.load && !me.swap && me.hp ? 1 : 0) - zoom) * lerp
     if (aim.walk) stride += dt * (aim.sprint ? 15 : 10)
-    eyePosition.set(me.x, me.y + (me.hp ? EYE : 0.56), me.z)
+    duck += ((me.crouch ? 1 : 0) - duck) * (1 - Math.exp(-dt * 26))
+    const height = scoped
+      ? eyeHeight(me)
+      : eyeHeight(me) + DUCK * ((me.crouch ? 1 : 0) - duck)
+    eyePosition.set(me.x, me.y + (me.hp ? height : 0.56), me.z)
     const snap =
       life !== me.life || camera.position.distanceToSquared(eyePosition) > 2
     camera.position.lerp(eyePosition, snap ? 1 : 1 - Math.exp(-dt * 50))
     life = me.life
     camera.rotation.set(aim.pitch, aim.yaw, 0)
-    camera.fov = 73 - (73 - w.fov) * zoom
+    camera.fov = 73 - (73 - (w.fov ?? 73)) * zoom
     scope.hidden = !scoped
     if (scoped) scope.classList.toggle('cycling', me.ready > 0 || me.load > 0)
     camera.updateProjectionMatrix()
@@ -361,15 +487,31 @@ export function engine() {
       vec.set(p.x, p.y, p.z)
       const dist = r.position.distanceTo(vec)
       r.position.lerp(vec, dist > 2 ? 1 : lerp)
-      r.rotation.y = p.yaw
-      a.weapon.rotation.x = p.pitch
+      const turn = p.yaw - r.rotation.y
+      r.rotation.y +=
+        Math.atan2(Math.sin(turn), Math.cos(turn)) * (dist > 2 ? 1 : lerp)
+      a.duck += ((p.crouch ? 1 : 0) - a.duck) * lerp
+      a.torso.position.y = -DUCK * a.duck
+      a.weapon.position.y = 1.32 + a.torso.position.y
+      a.flame.position.y = 1 + a.torso.position.y
+      a.swing = Math.max(0, (a.swing || 0) - dt * 3)
+      a.weapon.rotation.x +=
+        (p.pitch - 1.5 * Math.sin(a.swing * Math.PI) - a.weapon.rotation.x) *
+        lerp
       a.phase = (a.phase || 0) + Math.min(dist * lerp, 0.3) * 3.75
-      a.legs[0].rotation.x = Math.min(0.56, dist * 2.4) * Math.sin(a.phase)
-      a.legs[1].rotation.x = -a.legs[0].rotation.x
+      const bend = Math.acos(1 - (DUCK * a.duck) / 0.733)
+      const step =
+        Math.min(0.56, dist * 2.4) * Math.sin(a.phase) * (1 - 0.8 * a.duck)
+      for (const leg of a.legs) {
+        leg.position.y = 0.83 + a.torso.position.y
+        leg.rotation.x = bend + (leg === a.legs[0] ? step : -step)
+        leg.knee.rotation.x = -2 * bend
+        leg.foot.rotation.x = bend
+      }
       if (p.team !== me.team) a.label.hidden = true
       if (refresh && p.team === me.team) {
         a.label.hidden = true
-        vec.set(p.x, p.y + 1.97, p.z)
+        vec.set(p.x, p.y + 1.97 + a.torso.position.y, p.z)
         tip.copy(vec).sub(camera.position)
         const len = tip.length()
         vec.project(camera)
@@ -393,25 +535,83 @@ export function engine() {
         if (r.time <= 0) r.line.visible = false
         r.time -= dt
       }
-    const hip = 1 - zoom,
-      bob = aim.walk ? 0.01 * hip : 0,
-      reload =
-        Math.sin((Math.PI * me.load) / w.load) +
-        Math.sin((Math.PI * me.swap) / 0.32)
+    ordnance(items, dt, lerp)
+    const blade = w.type === 'blade',
+      grenade = w.type === 'grenade',
+      pistol = w.type === 'pistol'
+    const hip = 1 - zoom
+    // Limit inertia to the held model so the aim ray always follows the mouse.
+    const follow = 1 - Math.exp(-dt * (pistol || blade ? 21 : 14))
+    handYaw += (aim.yaw - handYaw) * follow
+    handPitch += (aim.pitch - handPitch) * follow
+    const swayX = T.MathUtils.clamp(handYaw - aim.yaw, -0.25, 0.25) * hip
+    const swayY = T.MathUtils.clamp(handPitch - aim.pitch, -0.18, 0.18) * hip
+    travel += ((aim.walk ? 1 : 0) - travel) * (1 - Math.exp(-dt * 12))
+    const bob = travel * hip * (aim.sprint ? 0.014 : me.crouch ? 0.005 : 0.009)
+    const reload =
+      me.load && w.load ? Math.sin((Math.PI * me.load) / w.load) : 0
+    const dip = stow * stow * (3 - 2 * stow)
+    const t = swing
+    const arc = Math.sin(Math.PI * t ** 0.72)
+    const slash = throwing ? 0 : arc,
+      toss = throwing ? arc : 0
+    const tilt = blade ? (slot === 14 ? 0.04 : 0.45) : 0
+    const baseY = blade
+      ? slot === 14
+        ? -0.133
+        : -0.202
+      : grenade
+        ? -0.128
+        : pistol
+          ? -(slot === 13 ? 0.081 : 0.066) - 0.108 * hip
+          : -0.17 - 0.085 * hip
     gun.position.set(
-      0.238 * hip + Math.sin(stride) * bob,
-      -0.17 - 0.085 * hip - 0.14 * reload + Math.cos(2 * stride) * bob,
-      -0.44 + kick * (aim.ads ? 0.018 : 0.041) + 0.075 * zoom,
+      (blade ? 0.286 : grenade ? 0.218 : pistol ? 0.198 : 0.238) * hip +
+        Math.sin(stride) * bob -
+        0.384 * slash -
+        0.12 * toss +
+        0.064 * dip -
+        0.044 * swayX,
+      baseY -
+        0.14 * reload -
+        0.64 * dip +
+        Math.cos(2 * stride) * bob +
+        hip * 0.0017 * Math.sin(now * 0.0024) +
+        0.067 * slash +
+        0.059 * toss -
+        0.41 * toss ** 4 +
+        0.054 * swayY,
+      (blade ? -0.522 : grenade ? -0.43 : -0.44) +
+        kick * (aim.ads ? 0.018 : 0.041) +
+        0.075 * zoom -
+        0.14 * arc +
+        0.081 * dip,
     )
     gun.rotation.set(
-      kick * (aim.ads ? 0.011 : 0.052) - 0.28 * reload,
-      0.14 * hip + 0.34 * reload,
-      -0.88 * reload,
+      kick * (pistol ? 0.139 : aim.ads ? 0.011 : 0.052) -
+        0.28 * reload -
+        0.48 * dip -
+        0.88 * toss -
+        0.26 * slash -
+        (blade ? 0.33 : 0) +
+        0.13 * swayY,
+      0.14 * hip + 0.34 * reload + 0.63 * dip - 0.44 * slash + 0.16 * swayX,
+      tilt -
+        0.88 * reload -
+        0.94 * dip +
+        1.24 * slash -
+        0.35 * toss +
+        0.16 * stow * Math.sin(Math.PI * stow) -
+        0.17 * swayX,
     )
-    flash.visible = kick > 0.5
+    swing = Math.min(
+      1,
+      swing + dt / (throwing ? 0.53 : Math.min(0.52, w.interval)),
+    )
+    flash.visible = kick > 0.45 && !w.quiet
     flash.rotation.z = Math.random() * 5
-    flare.intensity = kick * 3
-    kick *= Math.exp(-dt * 17)
+    flare.intensity = w.quiet ? 0 : kick * 3
+    kick *= Math.exp(-dt * (pistol ? 20 : 17))
 
     drawImpacts(dt)
     renderer.render(scene, camera)

@@ -2,7 +2,7 @@ FROM node:24-alpine
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
-COPY server.js match.js ./
+COPY server.js combat.js match.js ./
 COPY public/ public/
 USER node
 ENV PORT=3000

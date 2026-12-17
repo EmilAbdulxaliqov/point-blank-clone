@@ -867,3 +867,56 @@ dialog:has(#weapons:not([hidden])) {
     margin-bottom: 14px;
   }
 }
+#categories {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+#categories button {
+  width: auto;
+  margin: 0;
+  flex: 1;
+  letter-spacing: 0;
+  font-size: 14px;
+  height: 39px;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+#categories button[aria-pressed='true'] {
+  background: var(--gold);
+  color: #18191b;
+}
+#categories kbd {
+  opacity: 0.72;
+  margin-left: 5px;
+}
+#weapons h2 {
+  margin-bottom: 18px;
+}
+#cards svg {
+  max-height: clamp(42px, 10vh, 78px);
+}
+@media (min-width: 681px) {
+  #cards.six {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+#actionHint,
+#stance {
+  font: 600 12px inter;
+  color: #efece3;
+  letter-spacing: 0.02em;
+}
+#stance {
+  display: block;
+  color: var(--gold);
+}
+#reserve {
+  font-style: normal;
+}
+@media (max-width: 1050px) {
+  #hint {
+    display: none;
+  }
+}

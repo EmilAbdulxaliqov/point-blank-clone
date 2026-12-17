@@ -13,6 +13,8 @@ test('each weapon, impact and control cue has distinct finite audio with headroo
     'hurt',
     'click',
     'load',
+    'step',
+    'land',
     'bolt',
     'pump',
     'wood',

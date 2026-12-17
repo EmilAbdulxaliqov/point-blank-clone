@@ -167,6 +167,7 @@ test(
       mode: 'join',
       code,
       name: 'Emil',
+      gun: 20,
     })
     assert.equal(other.code, code)
     assert.notEqual(other.id, id)
@@ -198,6 +199,21 @@ test(
     } while (packet.players[id].ack < 1)
     assert.equal(packet.players[id].gun, 2)
     assert.equal(packet.players[id].ammo, guns[2].mag)
+    // The other player should see both the crouch and the grenade in flight.
+    b.emit('input', {
+      ...idle,
+      gun: 20,
+      life: packet.players[other.id].life,
+      alt: true,
+      crouch: true,
+    })
+    do {
+      ;[packet] = await once(a, 'state')
+    } while (packet.players[other.id].ack < 0)
+    assert.equal(packet.players[other.id].ammo, 2)
+    assert.equal(packet.players[other.id].crouch, true)
+    assert.equal(packet.flying[0].gun, 20)
+    assert(packet.events.some((e) => e.action === 'throw' && e.id === other.id))
     a.emit('leave')
     do {
       ;[packet] = await once(b, 'state')

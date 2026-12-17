@@ -1,3 +1,4 @@
+import { clips } from './public/audio.js'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
@@ -23,6 +24,10 @@ for (const file of [
 ]) {
   files.set('/' + file, 'public/' + file)
 }
+for (const clip of clips) {
+  const path = 'sfx/' + clip + '.mp3'
+  files.set('/' + path, 'public/' + path)
+}
 files.set('/', 'public/index.html')
 files.set('/three.js', 'node_modules/three/build/three.module.js')
 files.set('/three.core.js', 'node_modules/three/build/three.core.js')
@@ -43,6 +48,7 @@ for (const lang of ['latin', 'latin-ext']) {
   )
 }
 const types = {
+  mp3: 'audio/mpeg',
   png: 'image/png',
   js: 'text/javascript',
   html: 'text/html',

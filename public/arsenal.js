@@ -118,3 +118,233 @@ export const guns = [
   },
 ]
 export const isGun = (n) => Number.isInteger(n) && n >= 0 && n < guns.length
+
+// Hotkeys remember the last selection in each category.
+export const categories = [
+  { title: 'Əsas', key: '1–8', type: 'primary' },
+  { title: 'Tapançalar', key: 'P', type: 'pistol' },
+  { title: 'Yaxın döyüş', key: 'V', type: 'blade' },
+  { title: 'Qumbaralar', key: 'G', type: 'grenade' },
+]
+for (const w of guns) w.type = 'primary'
+const pistols = [
+  {
+    name: 'Atlas P9',
+    effect: 'Sürətli doldurma',
+    color: '#62daf5',
+    damage: 32,
+    head: 68,
+    mag: 17,
+    interval: 0.16,
+    load: 0.92,
+    speed: 1.1,
+    info: 'Yüngül tapançadır. Darağı bir saniyədən az vaxtda dəyişir.',
+  },
+  {
+    name: 'Titan .44',
+    effect: 'Ağır revolver',
+    color: '#ffb754',
+    damage: 69,
+    head: 125,
+    mag: 6,
+    interval: 0.5,
+    load: 2,
+    speed: 1,
+    fov: 36,
+    info: 'Altı güclü atəş. Başdan bir vuruş kifayətdir.',
+  },
+  {
+    name: 'Kölgə',
+    effect: 'Səsboğucu',
+    color: '#93afce',
+    damage: 37,
+    head: 88,
+    mag: 12,
+    interval: 0.22,
+    load: 1.26,
+    speed: 1.07,
+    quiet: true,
+    info: 'Atəş səsi zəifdir. Digər oyunçular güllə izini görmürlər.',
+  },
+  {
+    name: 'Vektor',
+    effect: 'Avtomatik atəş',
+    color: '#fe7286',
+    damage: 16,
+    head: 30,
+    mag: 24,
+    interval: 0.08,
+    load: 1.4,
+    speed: 1.13,
+    automatic: true,
+    info: 'Sol düyməni basılı saxla. Yaxın məsafədə sürətli atəş açır.',
+  },
+  {
+    name: 'Qoşa lülə',
+    effect: 'Beş qırma',
+    color: '#f78b45',
+    damage: 21,
+    head: 25,
+    pellets: 5,
+    mag: 2,
+    interval: 0.3,
+    load: 1.3,
+    speed: 1.04,
+    info: 'Hər atəşdə beş qırma saçır. İki atəşdən sonra yenidən doldur.',
+  },
+  {
+    name: 'Prizma',
+    effect: 'Optik nişangah',
+    color: '#af92fc',
+    damage: 48,
+    head: 102,
+    mag: 9,
+    interval: 0.34,
+    load: 1.48,
+    speed: 1.02,
+    fov: 25,
+    info: 'Dəqiq atəş üçün güclü optika. Sağ düyməni basılı saxla.',
+  },
+]
+for (const p of pistols)
+  guns.push({ type: 'pistol', kind: 'Tapança', fov: 49, ...p })
+
+export const THROW_COUNT = 5,
+  GRENADE_COUNT = 3
+const blades = [
+  {
+    name: 'Karambit',
+    effect: 'Çevik zərbə',
+    color: '#43f3d0',
+    damage: 46,
+    reach: 1.95,
+    interval: 0.26,
+    speed: 1.21,
+    thrown: 73,
+    velocity: 24,
+  },
+  {
+    name: 'Kunay',
+    effect: 'Sürətli atış',
+    color: '#99bcff',
+    damage: 38,
+    reach: 1.85,
+    interval: 0.28,
+    speed: 1.16,
+    thrown: 94,
+    velocity: 38,
+  },
+  {
+    name: 'Xəncər',
+    effect: 'İkitərəfli tiyə',
+    color: '#ffc356',
+    damage: 62,
+    reach: 2.12,
+    interval: 0.38,
+    speed: 1.13,
+    thrown: 78,
+    velocity: 29,
+  },
+  {
+    name: 'Tomahavk',
+    effect: 'Ağır zərbə',
+    color: '#ff7351',
+    damage: 98,
+    reach: 2.3,
+    interval: 0.82,
+    speed: 1,
+    thrown: 110,
+    velocity: 17,
+  },
+  {
+    name: 'Kukri',
+    effect: 'Geniş qövs',
+    color: '#a8de59',
+    damage: 72,
+    reach: 2.55,
+    interval: 0.54,
+    speed: 1.08,
+    thrown: 85,
+    velocity: 21,
+  },
+  {
+    name: 'Tanto',
+    effect: 'Uzun tiyə',
+    color: '#f098e2',
+    damage: 68,
+    reach: 2.75,
+    interval: 0.56,
+    speed: 1.05,
+    thrown: 80,
+    velocity: 26,
+  },
+]
+for (const b of blades)
+  guns.push({
+    ...b,
+    type: 'blade',
+    kind: 'Yaxın döyüş',
+    mag: THROW_COUNT,
+    info: 'Sol kliklə yaxın zərbə vur, sağ kliklə silahı at. Atış ehtiyatı bitəndə də yaxın zərbə işləyir.',
+  })
+const grenades = [
+  {
+    name: 'Partlayış',
+    effect: 'Sahə zərəri',
+    color: '#ffb13f',
+    damage: 125,
+    radius: 5.6,
+    fuse: 1.25,
+    info: 'Mərkəzə yaxın rəqiblərə daha çox zərər verir.',
+  },
+  {
+    name: 'Dalğa',
+    effect: 'Yavaşlatma',
+    color: '#61ddff',
+    damage: 35,
+    radius: 7,
+    fuse: 1,
+    slow: true,
+    info: 'Rəqibləri 2 saniyə ərzində 15% yavaşladır. Hərəkəti dayandırmır.',
+  },
+  {
+    name: 'Vulkan',
+    effect: 'Alov zərəri',
+    color: '#ff5936',
+    damage: 52,
+    radius: 5,
+    fuse: 1.1,
+    ignite: true,
+    info: 'Yaxındakı rəqibləri yandırır. 2 saniyə ərzində əlavə 20 zərər verir.',
+  },
+  {
+    name: 'Şəfa',
+    effect: 'Komanda dəstəyi',
+    color: '#53e4a3',
+    damage: 0,
+    radius: 6,
+    fuse: 0.85,
+    heal: 45,
+    info: 'Sənin və yaxınlıqdakı komanda yoldaşlarının canını 45 vahidədək bərpa edir.',
+  },
+]
+for (const g of grenades)
+  guns.push({
+    ...g,
+    type: 'grenade',
+    kind: 'Əl qumbarası',
+    speed: 1.06,
+    interval: 0.92,
+    mag: GRENADE_COUNT,
+    info: g.info + ' Sol klik uzağa, sağ klik yaxına atır.',
+  })
+
+export function isFirearm(w) {
+  return w.type === 'primary' || w.type === 'pistol'
+}
+export function shortcut(index) {
+  const w = guns[index]
+  return w.type === 'primary'
+    ? String(index + 1)
+    : categories.find((c) => c.type === w.type).key
+}

@@ -157,14 +157,17 @@
       <div id="notice"></div>
       <div id="killed"></div>
       <div id="health">
-        ✚ <span>100</span>
+        <small id="stance"></small>✚ <span>100</span>
         <div></div>
       </div>
-      <div id="ammo"><small>KAR-30</small><span>30</span> / ∞</div>
+      <div id="ammo">
+        <small>KAR-30</small><span>30</span><em id="reserve"> / ∞</em>
+        <div id="actionHint"></div>
+      </div>
       <div id="board" hidden></div>
       <div id="hint">
-        B · Silahlar &nbsp; 1–8 · Dəyiş &nbsp; TAB · Nəticələr &nbsp; ESC ·
-        Menyu
+        B · Silahlar &nbsp; P · Tapança &nbsp; V · Bıçaq &nbsp; G · Qumbara
+        &nbsp; Q · Əvvəlki
       </div>
       <div id="fps"></div>
     </section>
@@ -174,6 +177,7 @@
       </button>
       <section id="weapons">
         <h2>Silah seçimi</h2>
+        <div id="categories"></div>
         <div id="cards"></div>
         <div id="detail">
           <div id="description">
@@ -184,7 +188,7 @@
         </div>
         <div id="weaponActions">
           <button id="listen">
-            <svg><use href="#sound" /></svg>Atəş səsini dinlə
+            <svg><use href="#sound" /></svg>Səsi dinlə
           </button>
           <button id="equip" class="primary">SİLAHI SEÇ</button>
         </div>
@@ -233,7 +237,9 @@
           <dt>Qaçış</dt>
           <dd>Shift</dd>
           <dt>Tullanma</dt>
-          <dd>Boşluq</dd>
+          <dd>Space</dd>
+          <dt>Çömbəlmə</dt>
+          <dd>Ctrl / C</dd>
           <dt>Atəş</dt>
           <dd>Sol klik</dd>
           <dt>Nişan alma</dt>
@@ -242,6 +248,14 @@
           <dd>Sağ kliklə aç / bağla</dd>
           <dt>Silah seçimi</dt>
           <dd>B / 1–8</dd>
+          <dt>Tapança · Bıçaq · Qumbara</dt>
+          <dd>P · V · G</dd>
+          <dt>Əvvəlki silah</dt>
+          <dd>Q</dd>
+          <dt>Bıçaqla vur / at</dt>
+          <dd>Sol / sağ klik</dd>
+          <dt>Qumbaranı uzağa / yaxına at</dt>
+          <dd>Sol / sağ klik</dd>
           <dt>Darağı dəyiş</dt>
           <dd>R</dd>
           <dt>Nəticələr</dt>

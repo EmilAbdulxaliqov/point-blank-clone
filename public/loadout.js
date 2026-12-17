@@ -1,4 +1,4 @@
-import { guns, isGun } from './arsenal.js'
+import { guns, isGun, categories } from './arsenal.js'
 
 // Side profile illustrations share the same accents as the in-game models.
 const profile = [
@@ -11,7 +11,72 @@ const profile = [
   'M14 24h24l8-5h43l16 8h32v7H97l-8 5H40l-26 6z M54 37h22l-6 12H59z',
   'M4 21h22l17 4h51l12-7h37v5h-32v12h32v5h-37l-12-4H35L4 41z M61 32h19v15H61z M110 27h41v4h-41z',
 ]
+const blades = [
+  'M60 26Q104 -6 137 42Q108 19 60 37Z',
+  'M62 29L90 18L142 30L90 42L62 33Z',
+  'M61 22L112 22L145 30L112 38H61Z',
+  'M88 26L110 21L106 6H124Q141 30 125 53L97 48L108 34H88Z',
+  'M60 25Q83 26 102 17Q131 10 144 24Q132 36 113 34L60 37Z',
+  'M60 24H144L130 35L60 37Z',
+]
+function gearArt(n) {
+  const w = guns[n],
+    color = w.color
+  let shape
+  if (w.type === 'pistol') {
+    const x = [109, 124, 105, 99, 107, 116][n - 8]
+    shape =
+      '<path d="M42 15H' +
+      x +
+      'V27H82L75 32H68L60 51H41L49 26H42Z"/><path fill="' +
+      color +
+      '" d="M46 18H' +
+      x +
+      'V22H46Z M48 46L54 30H62L56 46Z"/>'
+    if (n === 9)
+      shape +=
+        '<rect x="59" y="12" width="20" height="18" rx="4" fill="#797e87"/>'
+    if (n === 10) shape += '<path d="M103 17h33v9h-33z"/>'
+    if (n === 11) shape += '<path d="M41 49h20v6H38z M78 25h7v17h-7z"/>'
+    if (n === 12) shape += '<path d="M80 28h27v5H80z M80 9h27v5H80z"/>'
+    if (n === 13) shape += '<path d="M47 6h35v6H47z M57 10h13v6H57z"/>'
+  } else if (w.type === 'blade') {
+    shape =
+      '<path d="M29 25H' +
+      (n === 17 ? 103 : 64) +
+      'v10H29z"/><path d="' +
+      blades[n - 14] +
+      '"/><path fill="' +
+      color +
+      '" d="M53 19h8v22h-8z M31 25h4v10h-4z M39 25h4v10h-4z M47 25h4v10h-4z"/>'
+    if (n === 14 || n === 15)
+      shape +=
+        '<circle cx="23" cy="30" r="8" fill="none" stroke="' +
+        color +
+        '" stroke-width="4"/>'
+  } else {
+    shape =
+      '<rect x="62" y="15" width="36" height="40" rx="' +
+      (n === 20 ? 17 : 7) +
+      '"/><path d="M72 17V6H93L106 31H102L90 11H86V17Z"/><circle cx="67" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path fill="' +
+      color +
+      '" d="M62 24H98V46H62Z"/><path fill="#18202c" d="' +
+      [
+        'M69 25h4v20h-4z M78 25h4v20h-4z M87 25h4v20h-4z',
+        'M68 35h6l5-10 5 13 3-5h6v4h-4l-5 8-5-12-3 5h-8z',
+        'M80 25Q69 37 77 43Q86 47 89 34L83 37Z',
+        'M77 27h6v5h5v6h-5v5h-6v-5h-5v-6h5z',
+      ][n - 20] +
+      '"/>'
+  }
+  return (
+    '<svg aria-hidden="true" class="weapon-art" viewBox="0 0 160 60">' +
+    shape +
+    '</svg>'
+  )
+}
 function art(n) {
+  if (n >= 8) return gearArt(n)
   const x = n === 3 ? 95 : n === 1 ? 78 : 90
   return (
     '<svg aria-hidden="true" class="weapon-art" viewBox="0 0 160 60"><path d="' +
@@ -36,6 +101,16 @@ export function loadout(open, done, listen) {
   let chosen = Number(localStorage.arxivWeapon),
     preview
   if (!isGun(chosen)) chosen = 0
+  let last = chosen === 0 ? 1 : 0
+  const memory = new Map()
+  const groups = categories.map((c) => {
+    const indices = guns.flatMap((w, i) => (w.type === c.type ? [i] : []))
+    const b = document.createElement('button')
+    b.innerHTML = c.title + ' <kbd>' + c.key + '</kbd>'
+    b.onclick = () => review(memory.get(c.type) ?? indices[0])
+    $('categories').append(b)
+    return { ...c, b, indices }
+  })
   const cards = guns.map((w, n) => {
     const b = document.createElement('button')
     b.style.setProperty('--tone', w.color)
@@ -43,36 +118,61 @@ export function loadout(open, done, listen) {
       '<strong>' +
       w.name +
       '</strong><kbd>' +
-      (n + 1) +
+      (groups.find((g) => g.type === w.type).indices.indexOf(n) + 1) +
       '</kbd>' +
       art(n) +
       '<small>' +
       w.effect +
       '</small>'
     b.onclick = () => review(n)
-    $('cards').append(b)
+
     return b
   })
   function review(n) {
+    const type = guns[n].type
+    if (guns[preview]?.type !== type) {
+      const group = groups.find((c) => c.type === type)
+      $('cards').replaceChildren(...group.indices.map((i) => cards[i]))
+      $('cards').classList.toggle('six', group.indices.length === 6)
+      for (const c of groups) c.b.setAttribute('aria-pressed', c === group)
+    }
     preview = n
     cards.forEach((b, j) => b.setAttribute('aria-pressed', n === j))
     const w = guns[n]
     $('description').firstElementChild.textContent = w.kind + ' · ' + w.effect
     $('description').firstElementChild.style.color = w.color
     $('description').lastElementChild.textContent = w.info
-    $('stats').innerHTML = [
-      ['Zərər', w.damage + (w.pellets ? ' × ' + w.pellets : '')],
-      ['Daraq', w.mag],
-      ['Atış/dəq', Math.round(60 / w.interval)],
-      ['Dəyişmə', w.load + ' san.'],
-    ]
+    $('stats').innerHTML = (
+      w.type === 'blade'
+        ? [
+            ['Zərbə', w.damage],
+            ['Atanda', w.thrown],
+            ['Məsafə', w.reach + ' m'],
+            ['Ehtiyat', w.mag],
+          ]
+        : w.type === 'grenade'
+          ? [
+              [w.heal ? 'Can' : 'Zərər', w.heal || w.damage],
+              ['Radius', w.radius + ' m'],
+              ['Gecikmə', w.fuse + ' san.'],
+              ['Ehtiyat', w.mag],
+            ]
+          : [
+              ['Zərər', w.damage + (w.pellets ? ' × ' + w.pellets : '')],
+              ['Daraq', w.mag],
+              ['Atış/dəq', Math.round(60 / w.interval)],
+              ['Dəyişmə', w.load + ' san.'],
+            ]
+    )
       .map(([label, value]) => '<span>' + label + '<b>' + value + '</b></span>')
       .join('')
     $('equip').textContent = w.name + ' seç'
   }
   function select(n) {
     if (!isGun(n)) return
+    if (chosen !== n) last = chosen
     chosen = n
+    memory.set(guns[n].type, n)
     localStorage.arxivWeapon = n
     $('gunIcon').innerHTML = art(n)
     $('loadout').querySelector('strong').textContent = guns[n].name
@@ -91,6 +191,18 @@ export function loadout(open, done, listen) {
   return {
     show,
     select,
+    previous() {
+      select(last)
+    },
+    cycle(key) {
+      const g = groups.find((c) => c.key === key)
+      const i = g.indices.indexOf(chosen)
+      select(
+        i < 0
+          ? (memory.get(g.type) ?? g.indices[0])
+          : g.indices[(i + 1) % g.indices.length],
+      )
+    },
     get slot() {
       return chosen
     },

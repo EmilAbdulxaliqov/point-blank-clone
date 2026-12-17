@@ -7,6 +7,8 @@ export const STEP = 0.02,
   LOAD = guns[0].load,
   EYE = 1.58,
   RADIUS = 0.32
+export const DUCK = 0.62
+export const eyeHeight = (p) => EYE - (p.crouch ? DUCK : 0)
 export const blocks = []
 function block(type, x, z, w, d, h, base = 0) {
   blocks.push({ type, x, z, w, d, h, base })
@@ -98,11 +100,13 @@ export function walkable(x, z, oldY, r = RADIUS) {
   return y <= oldY + 0.15 && clear(x, z, Math.max(oldY, y), r)
 }
 export function move(p, i) {
+  const floorBefore = floorAt(p.x, p.z, p.y)
+  p.crouch = !!i.crouch && !i.jump && p.y <= floorBefore + 0.001 && p.vy <= 0
   const slow = p.chill > 0 ? SLOW_FACTOR : 1
   const speed =
     (slow *
       (guns[p.gun]?.speed ?? 1) *
-      (i.sprint && !i.ads ? 7 : i.ads ? 3 : 4.8) *
+      (p.crouch ? 2.15 : i.sprint && !i.ads ? 7 : i.ads ? 3 : 4.8) *
       STEP) /
     Math.max(1, Math.hypot(i.f, i.r))
   const c = Math.cos(i.yaw) * speed,
@@ -150,28 +154,47 @@ export function wallHit(o, v, impact) {
     dist = -o[1] / v[1]
     material = 'stone'
   }
+  if (v[1] > 0 && (11 - o[1]) / v[1] < dist) {
+    dist = (11 - o[1]) / v[1]
+    material = 'wood'
+  }
+  let axis = 1
   for (const b of blocks) {
     if (b.type === 'step' && o[1] >= b.h && v[1] >= 0) continue
     const contact = intersect(o, v, b.x, b.base + b.h / 2, b.z, b.w, b.h, b.d)
     if (contact >= dist) continue
     dist = contact
+    if (impact?.bounce) {
+      const dx = Math.abs(Math.abs(o[0] + v[0] * dist - b.x) - b.w / 2)
+      const dy = Math.abs(
+        Math.abs(o[1] + v[1] * dist - b.base - b.h / 2) - b.h / 2,
+      )
+      const dz = Math.abs(Math.abs(o[2] + v[2] * dist - b.z) - b.d / 2)
+      axis = dy <= dx && dy <= dz ? 1 : dx < dz ? 0 : 2
+    }
     if (impact)
       material =
         b.type === 'glass' ? 'glass' : b.type === 'globe' ? 'metal' : 'wood'
   }
-  if (impact) impact.surface = material
+  if (impact) {
+    impact.surface = material
+    impact.axis = axis
+  }
   return dist
 }
 export function trace(p, players, v) {
-  const o = [p.x, p.y + EYE, p.z]
+  return traceFrom([p.x, p.y + eyeHeight(p), p.z], p.team, players, v)
+}
+export function traceFrom(o, team, players, v) {
   const impact = {}
   let dist = wallHit(o, v, impact),
     target = null,
     head = false
   for (const q of players) {
-    if (q.team === p.team || q.hp <= 0) continue
-    const body = intersect(o, v, q.x, q.y + 0.71, q.z, 0.73, 1.42, 0.64)
-    const skull = intersect(o, v, q.x, q.y + 1.62, q.z, 0.46, 0.4, 0.46)
+    if (q.team === team || q.hp <= 0) continue
+    const h = 1.42 - (q.crouch ? DUCK : 0)
+    const body = intersect(o, v, q.x, q.y + h / 2, q.z, 0.73, h, 0.64)
+    const skull = intersect(o, v, q.x, q.y + h + 0.2, q.z, 0.46, 0.4, 0.46)
     if (Math.min(body, skull) < dist) {
       dist = Math.min(body, skull)
       target = q
@@ -179,8 +202,10 @@ export function trace(p, players, v) {
     }
   }
   return {
+    dist,
     target,
     head,
+    axis: impact.axis,
     surface: target ? null : impact.surface,
     end: o.map((n, i) => n + dist * v[i]),
   }

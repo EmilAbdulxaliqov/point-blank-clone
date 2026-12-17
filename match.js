@@ -1,10 +1,18 @@
-import { guns, isGun, SLOW_DURATION } from './public/arsenal.js'
+import { advanceProjectiles, launch, strike } from './combat.js'
+import {
+  guns,
+  isGun,
+  isFirearm,
+  SLOW_DURATION,
+  THROW_COUNT,
+  GRENADE_COUNT,
+} from './public/arsenal.js'
 import {
   STEP,
   LIMIT,
   DURATION,
   BRIDGE,
-  EYE,
+  eyeHeight,
   ground,
   clear,
   move,
@@ -83,11 +91,15 @@ function route(p, q) {
   return path.reverse()
 }
 function visible(p, q) {
-  const v = [q.x - p.x, q.y - p.y - 0.32, q.z - p.z],
+  const v = [
+      q.x - p.x,
+      q.y + eyeHeight(q) - p.y - eyeHeight(p) - 0.32,
+      q.z - p.z,
+    ],
     d = Math.hypot(...v) || 0.001
   return (
     wallHit(
-      [p.x, p.y + EYE, p.z],
+      [p.x, p.y + eyeHeight(p), p.z],
       v.map((a) => a / d),
     ) >= d
   )
@@ -95,6 +107,9 @@ function visible(p, q) {
 export function valid(i) {
   return (
     i &&
+    ['crouch', 'alt'].every(
+      (k) => i[k] === undefined || typeof i[k] === 'boolean',
+    ) &&
     Number.isSafeInteger(i.seq) &&
     i.seq >= 0 &&
     [i.f, i.r, i.pitch, i.yaw].every(Number.isFinite) &&
@@ -112,6 +127,7 @@ export class Match {
     this.code = code
     this.elapsed = 0
     this.events = []
+    this.serial = 0
     this.players = callsigns.map((name, id) => ({
       id,
       team: id % 2,
@@ -121,6 +137,7 @@ export class Match {
     this.start()
   }
   start() {
+    this.flying = []
     this.until = this.elapsed + DURATION
     this.next = 0
     this.scores = [0, 0]
@@ -136,6 +153,9 @@ export class Match {
       z: 19.8 * s,
       y: 3,
       vy: 0,
+      crouch: false,
+      grenades: GRENADE_COUNT,
+      knives: THROW_COUNT,
       yaw: p.team ? Math.PI : 0,
       pitch: 0,
       hp: 100,
@@ -154,9 +174,14 @@ export class Match {
       inputs: [],
       path: [],
       think: 0,
+      strafeUntil: 0,
+      burstLeft: 0,
       enemy: null,
       life: (p.life || 0) + 1,
     })
+  }
+  discardProjectiles(p) {
+    this.flying = this.flying.filter((o) => o.owner !== p.id)
   }
   join(name, gun = 0) {
     const balance = this.players.reduce(
@@ -165,6 +190,7 @@ export class Match {
     )
     const p = this.players.find((p) => p.bot && p.team === Number(balance > 0))
     if (!p) return null
+    this.discardProjectiles(p)
     Object.assign(p, {
       bot: false,
       name,
@@ -176,6 +202,7 @@ export class Match {
     return p
   }
   leave(p) {
+    this.discardProjectiles(p)
     p.bot = true
     p.name = callsigns[p.id]
     p.kills = p.deaths = 0
@@ -220,7 +247,18 @@ export class Match {
           p.repath = t + 1.6
         }
       } else {
-        if (old !== p.enemy) p.fire = t + 0.45
+        if (old !== p.enemy) {
+          p.fire = Math.max(p.fire, t + 0.32 + Math.random() * 0.26)
+          p.strafeUntil = 0
+          p.burstLeft = 0
+        }
+        if (t >= p.strafeUntil) {
+          p.strafeUntil = t + 0.42 + Math.random() * 0.95
+          p.strafe =
+            Math.random() < 0.28
+              ? 0
+              : (Math.random() < 0.5 ? -1 : 1) * (0.29 + Math.random() * 0.32)
+        }
         if (!p.path.length || t > p.repath || old !== p.enemy) {
           p.path = route(p, p.enemy)
           p.repath = t + 1.2
@@ -245,7 +283,7 @@ export class Match {
       r = 0
     if (q) {
       f = 0
-      r = Math.sin(t * 2 + p.id) * 0.42
+      r = p.strafe
       // Follow the next navigable tile even when aiming across low cover.
       const next = p.path[0]
       if (d > 11 && next) {
@@ -256,7 +294,9 @@ export class Match {
     }
     return {
       yaw,
-      pitch: q ? Math.atan2(q.y - p.y - 0.36, d) + p.lift : 0,
+      pitch: q
+        ? Math.atan2(q.y + eyeHeight(q) - p.y - eyeHeight(p) - 0.36, d) + p.lift
+        : 0,
       f,
       r,
       shoot: !!q && q.hp > 0,
@@ -277,10 +317,25 @@ export class Match {
     }
     return true
   }
+  ignite(p, q, gun = p.gun) {
+    q.burn = 2
+    q.burner = p.id
+    q.burnGun = gun
+    q.burnLife = p.life
+    q.burnTick = 0.5
+  }
   shoot(p, ads = false) {
     const t = this.elapsed,
       w = guns[p.gun]
-    p.fire = t + (p.bot ? 0.26 : w.interval)
+    if (!isFirearm(w)) return
+    if (p.bot) {
+      if (!p.burstLeft) p.burstLeft = 2 + Math.floor(Math.random() * 4)
+      p.fire =
+        t +
+        (--p.burstLeft
+          ? 0.155 + Math.random() * 0.06
+          : 0.42 + Math.random() * 0.2)
+    } else p.fire = t + w.interval
     p.ammo--
     p.shield = 0
     // Combine pellets on each victim so a single shell emits just one hit per person.
@@ -323,12 +378,7 @@ export class Match {
       this.events.push(e)
       if (this.scores[p.team] >= LIMIT) break
       if (p.gun === 2 && q.hp) q.chill = SLOW_DURATION
-      if (p.gun === 5 && q.hp) {
-        q.burn = 2
-        q.burner = p.id
-        q.burnLife = p.life
-        q.burnTick = 0.5
-      }
+      if (p.gun === 5 && q.hp) this.ignite(p, q)
       if (p.gun === 6) p.hp = Math.min(p.hp + 9, 100)
       if (p.gun === 7) {
         const other = this.players.find(
@@ -367,7 +417,7 @@ export class Match {
     p.burnTick -= STEP
     if (p.burnTick <= 0.0001) {
       p.burnTick = 0.5
-      const e = { id: owner.id, gun: 5, secondary: true }
+      const e = { id: owner.id, gun: p.burnGun, secondary: true }
       if (this.hurt(owner, p, 5, e)) this.events.push(e)
     }
   }
@@ -375,7 +425,12 @@ export class Match {
     if (!isGun(n) || p.gun === n || p.swap > 0) return
     p.magazines[p.gun] = p.ammo
     p.gun = n
-    p.ammo = p.magazines[n]
+    p.ammo =
+      guns[n].type === 'blade'
+        ? p.knives
+        : guns[n].type === 'grenade'
+          ? p.grenades
+          : p.magazines[n]
     p.load = 0
     p.swap = 0.32
     // A swap cannot skip the previous weapon's cooldown.
@@ -388,7 +443,9 @@ export class Match {
       if (t >= this.next) this.start()
       return
     }
+    advanceProjectiles(this)
     for (const p of this.players) {
+      if (Math.max(...this.scores) >= LIMIT) break
       if (!p.hp) {
         if (t >= p.back) this.spawn(p)
         continue
@@ -412,10 +469,16 @@ export class Match {
       p.yaw = i.yaw
       p.pitch = i.pitch
       move(p, i)
-      if (i.shoot && !p.load && p.ammo && p.fire <= t + 0.0001)
-        this.shoot(p, i.ads)
       const w = guns[p.gun]
-      if ((i.reload || !p.ammo) && p.ammo < w.mag && !p.load)
+      if (!p.load && p.fire <= t + 0.0001) {
+        if (w.type === 'blade') {
+          if (i.alt) launch(this, p, false)
+          else if (i.shoot) strike(this, p)
+        } else if (w.type === 'grenade') {
+          if (i.shoot || i.alt) launch(this, p, i.alt)
+        } else if (i.shoot && p.ammo) this.shoot(p, i.ads)
+      }
+      if (isFirearm(w) && (i.reload || !p.ammo) && p.ammo < w.mag && !p.load)
         p.load = t + w.load
       if (this.scores[p.team] >= LIMIT) break
     }
@@ -427,6 +490,10 @@ export class Match {
       ({
         magazines,
         burner,
+        burnGun,
+        burstLeft,
+        strafeUntil,
+        strafe,
         burnLife,
         burnTick,
         inputs,
@@ -451,6 +518,12 @@ export class Match {
     )
     return {
       players,
+      flying: this.flying.map(({ id, gun, pos, age }) => ({
+        id,
+        gun,
+        pos: [...pos],
+        age,
+      })),
       events: this.events.splice(0),
       scores: this.scores,
       left: Math.max(0, this.until - t),

@@ -1,5 +1,17 @@
-// Original, deterministic effects. Render once in memory, then reuse the PCM
+import { guns } from './arsenal.js'
+// Procedural layers and offline fallbacks. Render once in memory, then reuse the PCM
 // buffers. A shot needs only a source, level and stereo pan during gameplay.
+export const clips = [
+  'swing',
+  'swing2',
+  'swing3',
+  'sword-unsheathe2',
+  'cloth-heavy',
+  'metal-small2',
+  'metal-small3',
+  'explosion_01',
+  'explosion_02',
+]
 const rate = 44100,
   tau = 2 * Math.PI
 // Thump frequency, pressure decay, noise colour, transient length, tonal accent.
@@ -12,6 +24,12 @@ const profiles = [
   [86, 0.104, 2000, 0.061, 192],
   [172, 0.056, 3700, 0.016, 570],
   [100, 0.115, 8400, 0.028, 1420],
+  [157, 0.047, 7100, 0.013, 0],
+  [80, 0.131, 5100, 0.036, 0],
+  [184, 0.031, 1060, 0.012, 0],
+  [172, 0.037, 5900, 0.014, 0],
+  [95, 0.09, 5600, 0.037, 0],
+  [121, 0.081, 8000, 0.021, 0],
 ]
 
 export function synth(name) {
@@ -61,9 +79,33 @@ export function synth(name) {
     tone(time, pitch * 1.05, pitch, 0.018, gain * 0.23)
     tone(time + 0.002, pitch * 2.61, pitch * 2.57, 0.03, gain * 0.09)
   }
-  if (slot >= 0) {
+  if (slot >= 20) {
+    if (slot === 23) {
+      for (const [i, f] of [330, 495, 660].entries())
+        tone(0.07 * i, f * 0.98, f, 0.21, 0.42)
+      burst(0, 180, 2200, 0.24, 0.5)
+    } else {
+      burst(0, 54, 4500, 0.048, 1.65)
+      burst(0.015, 40, 1250, 0.26, 3)
+      tone(0, 180, 42, 0.22, 0.84, 0.036)
+      if (slot === 21) tone(0.01, 85, 530, 0.32, 0.41, 0.25)
+      if (slot === 22)
+        for (let i = 0; i < 16; i++)
+          burst(noise() * 0.31 + 0.35, 350, 7300, 0.019, 0.6)
+    }
+  } else if (slot >= 14) {
+    for (let i = 0; i < 8; i++)
+      burst(
+        0.011 * i,
+        220,
+        1100 + i * 520,
+        0.046,
+        0.17 + 0.36 * Math.sin(i * 0.46),
+      )
+    metal(0.085, 550 + 60 * (slot - 14), 0.24)
+  } else if (slot >= 0) {
     const [low, decay, hi, duration, accent] = profiles[slot]
-    burst(0, 1800, 13200, 0.004, 1.35)
+    if (slot !== 10) burst(0, 1800, 13200, 0.004, 1.35)
     burst(0.001, 160, hi, duration, 1.45)
     burst(0.005, 58, 620, decay * 0.8, 2.25)
     tone(0.001, low * 3.5, low, decay, 0.73)
@@ -73,7 +115,7 @@ export function synth(name) {
       burst(0.019, 180, 3400, 0.075, 1.05)
       tone(0.036, 126, 43, 0.18, 0.36, 0.07)
     }
-    if (slot === 4)
+    if (slot === 4 || slot === 12)
       for (const t of [0.006, 0.014, 0.029]) burst(t, 330, 6700, 0.031, 0.84)
     if (slot === 5) burst(0.027, 65, 1300, 0.13, 1.03)
     if (accent) tone(0.004, accent, accent * 0.21, 0.086, 0.46, 0.047)
@@ -109,6 +151,12 @@ export function synth(name) {
     metal(0.128, pump ? 436 : 661, 0.78)
     tone(0.129, 254, 104, 0.041, 0.54)
     if (name === 'load') metal(0.202, 1340, 0.48)
+  } else if (name === 'step' || name === 'land') {
+    const heavy = name === 'land'
+    burst(0, 45, 560, heavy ? 0.077 : 0.043, 1.6)
+    tone(0.001, heavy ? 126 : 174, 61, 0.037, 0.44)
+    burst(0.009, 200, 3460, 0.027, 0.44)
+    burst(0.057, 120, 970, 0.032, heavy ? 0.74 : 0.44)
   } else if (name === 'wood') {
     burst(0, 210, 4800, 0.028, 1.2)
     tone(0, 640, 215, 0.024, 0.58)
@@ -173,12 +221,24 @@ export function mixer() {
   function warm() {
     const name = 'shot' + next++
     if (!buffers.has(name)) samples.set(name, synth(name))
-    if (next < 8) idle(warm)
+    if (next < guns.length) idle(warm)
   }
   idle(warm)
   function setVolume(n) {
     volume = n / 100
     if (master) master.gain.setTargetAtTime(volume, context.currentTime, 0.008)
+  }
+  const recordings = new Map()
+  let swing = 0
+  async function preload(name) {
+    try {
+      const res = await fetch('/sfx/' + name + '.mp3')
+      if (res.ok)
+        recordings.set(
+          name,
+          await context.decodeAudioData(await res.arrayBuffer()),
+        )
+    } catch {} // Keep the procedural layer when audio decoding is unavailable.
   }
   function start() {
     if (!window.AudioContext) return
@@ -192,10 +252,15 @@ export function mixer() {
       master = context.createGain()
       master.gain.value = volume
       bus.connect(master).connect(context.destination)
+      for (const name of clips) preload(name)
     }
     if (context.state === 'suspended') context.resume()
   }
   function buffer(name) {
+    if (name === 'cloth-heavy') name = 'step'
+    if (name.startsWith('metal-small')) name = 'metal'
+    if (name.startsWith('swing')) name = 'shot14'
+    if (name === 'sword-unsheathe2') name = 'metal'
     if (!buffers.has(name)) {
       const pcm = samples.get(name) ?? synth(name)
       samples.delete(name)
@@ -216,8 +281,26 @@ export function mixer() {
       return
     const source = context.createBufferSource(),
       gain = context.createGain()
-    source.buffer = buffer(name)
-    source.playbackRate.value = 0.975 + Math.random() * 0.05
+    const idx = name.startsWith('shot') ? Number(name.slice(4)) : -1
+    const weapon = guns[idx]
+    if (weapon?.type === 'blade') {
+      const clip = ['swing', 'swing2', 'swing3'][swing++ % 3]
+      if (recordings.has(clip)) {
+        play(clip, level, pan, delay)
+        level *= 0.22
+      }
+    }
+    if (idx >= 20 && idx !== 23) {
+      const clip = idx === 20 ? 'explosion_01' : 'explosion_02'
+      if (recordings.has(clip)) {
+        play(clip, level, pan, delay)
+        level *= 0.62
+      }
+    }
+    if (weapon?.quiet) level *= 0.38
+    source.buffer = recordings.get(name) ?? buffer(name)
+    const variation = name === 'step' ? 0.19 : 0.064
+    source.playbackRate.value = 1 + (Math.random() - 0.5) * variation
     gain.gain.value = level
     source.connect(gain)
     if (pan && context.createStereoPanner) {
@@ -239,6 +322,21 @@ export function mixer() {
   }
   function shot(e, shooter, me, yaw) {
     const own = e.id === me.id
+    if (e.action === 'blast' || e.action === 'bounce') {
+      const { level, pan } = spatial(me, yaw, e.end[0], e.end[2])
+      if (e.action === 'blast') play('shot' + e.gun, level * 0.9, pan)
+      else {
+        play('stone', level * 0.3, pan)
+        play('metal', level * 0.13, pan)
+      }
+      return
+    }
+    if (e.action === 'throw') {
+      const { level, pan } = spatial(me, yaw, shooter.x, shooter.z)
+      if (guns[e.gun].type === 'grenade') play('metal', 0.29 * level, pan)
+      play('swing2', 0.52 * level, pan, 0.035)
+      return
+    }
     if (!e.secondary) {
       const { level, pan } = spatial(me, yaw, shooter.x, shooter.z)
       play(
@@ -246,6 +344,14 @@ export function mixer() {
         own ? (e.gun === 1 ? 0.87 : 0.68) : 0.52 * level,
         own ? 0 : pan,
       )
+      if (own && guns[e.gun].type === 'pistol' && !guns[e.gun].quiet)
+        play(
+          e.gun === 9 ? 'metal-small3' : 'metal-small2',
+          0.18,
+          0.23,
+          0.055,
+          true,
+        )
       if (own && me.hp && me.gun === e.gun && me.ammo) {
         if (e.gun === 1) play('bolt', 0.43, 0.13, 0.39, true)
         if (e.gun === 4) play('pump', 0.38, -0.12, 0.27, true)
@@ -256,5 +362,33 @@ export function mixer() {
       play(e.surface, level * (own ? 0.51 : 0.24), pan, 0.031)
     }
   }
-  return { start, setVolume, play, shot, cancel }
+  const strides = []
+  function movement(players, previous, me, yaw) {
+    for (const p of players) {
+      const old = previous?.[p.id]
+      if (!old || !p.hp || p.life !== old.life) {
+        strides[p.id] = 0
+        continue
+      }
+      const { level, pan } = spatial(me, yaw, p.x, p.z)
+      const own = me.id === p.id
+      if (p.vy !== 0) continue
+      if (old.vy < -3) {
+        play('land', 0.36 * level, own ? 0 : pan)
+        strides[p.id] = 0
+        continue
+      }
+      strides[p.id] =
+        (strides[p.id] || 0) + Math.hypot(p.x - old.x, p.z - old.z)
+      if (strides[p.id] > (p.crouch ? 1.09 : 1.59)) {
+        strides[p.id] = 0
+        play(
+          'step',
+          level * (p.crouch ? 0.04 : own ? 0.14 : 0.21),
+          own ? 0 : pan,
+        )
+      }
+    }
+  }
+  return { start, setVolume, play, shot, cancel, movement }
 }
