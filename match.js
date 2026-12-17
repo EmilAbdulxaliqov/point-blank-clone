@@ -1,9 +1,9 @@
+import { guns, isGun } from './public/arsenal.js'
 import {
   STEP,
   LIMIT,
   DURATION,
-  MAG,
-  LOAD,
+  BRIDGE,
   EYE,
   ground,
   clear,
@@ -24,11 +24,13 @@ const callsigns = [
   'Külək',
 ]
 const grid = new Map()
-const key = (x, z) => x * 50 + z
+const key = (x, z, y) => x * 50 + z + (y === BRIDGE ? 2000 : 0)
 for (let x = -14; x <= 14; x++)
   for (let z = -21; z <= 21; z++) {
     const y = ground(x, z)
-    if (clear(x, z, y, 0.46)) grid.set(key(x, z), { x, z, y, links: [] })
+    if (clear(x, z, y, 0.46)) grid.set(key(x, z, y), { x, z, y, links: [] })
+    if (Math.abs(z) <= 2 && Math.abs(x) < 11.4 && clear(x, z, BRIDGE, 0.46))
+      grid.set(key(x, z, BRIDGE), { x, z, y: BRIDGE, links: [] })
   }
 for (const a of grid.values())
   for (const [dx, dz] of [
@@ -37,10 +39,20 @@ for (const a of grid.values())
     [-1, 0],
     [0, -1],
   ]) {
-    const b = grid.get(key(a.x + dx, a.z + dz))
-    if (b && Math.abs(a.y - b.y) < (dx ? 0.14 : 0.4)) a.links.push(b)
+    const x = a.x + dx,
+      z = a.z + dz
+    const b = grid.get(key(x, z, ground(x, z, a.y)))
+    if (b && Math.abs(a.y - b.y) < (dx ? 0.14 : 0.45)) a.links.push(b)
   }
 function near(p) {
+  const tile = grid.get(
+    key(
+      Math.round(p.x),
+      Math.round(p.z),
+      ground(Math.round(p.x), Math.round(p.z), p.y),
+    ),
+  )
+  if (tile && Math.abs(p.y - tile.y) < 0.6) return tile
   let best = Infinity,
     node
   for (const a of grid.values()) {
@@ -120,14 +132,22 @@ export class Match {
   spawn(p) {
     const s = p.team ? -1 : 1
     Object.assign(p, {
-      x: [0, -7.9, 7.9, 13][p.id >> 1],
-      z: 19 * s,
-      y: 0,
+      x: [1.05 * s, -5, 5, 12.9][p.id >> 1],
+      z: 19.8 * s,
+      y: 3,
       vy: 0,
       yaw: p.team ? Math.PI : 0,
       pitch: 0,
       hp: 100,
-      ammo: MAG,
+      gun: p.bot ? 0 : p.gun,
+      ammo: guns[p.bot ? 0 : p.gun].mag,
+      magazines: guns.map((g) => g.mag),
+      frozen: 0,
+      chill: 0,
+      burn: 0,
+      immune: 0,
+      burner: null,
+      swap: 0,
       load: 0,
       fire: 0,
       shield: this.elapsed + 1.6,
@@ -140,14 +160,20 @@ export class Match {
       life: (p.life || 0) + 1,
     })
   }
-  join(name) {
+  join(name, gun = 0) {
     const balance = this.players.reduce(
       (d, p) => d + (p.bot ? 0 : p.team ? -1 : 1),
       0,
     )
     const p = this.players.find((p) => p.bot && p.team === Number(balance > 0))
     if (!p) return null
-    Object.assign(p, { bot: false, name, kills: 0, deaths: 0 })
+    Object.assign(p, {
+      bot: false,
+      name,
+      gun: isGun(gun) ? gun : 0,
+      kills: 0,
+      deaths: 0,
+    })
     this.spawn(p)
     return p
   }
@@ -179,7 +205,9 @@ export class Match {
             Math.hypot(p.x - a.x, p.z - a.z) - Math.hypot(p.x - b.x, p.z - b.z),
         )
       const old = p.enemy
-      p.enemy = enemies.find((q) => visible(p, q))
+      p.enemy = enemies.find(
+        (q) => Math.hypot(q.x - p.x, q.z - p.z) < 29 && visible(p, q),
+      )
       if (!p.enemy) {
         if (!p.path.length || t > p.repath) {
           const goal =
@@ -236,26 +264,127 @@ export class Match {
       shoot: !!q && q.hp > 0,
     }
   }
-  shoot(p) {
-    const t = this.elapsed
-    p.fire = t + (p.bot ? 0.26 : 0.1)
+  hurt(p, q, damage, e) {
+    if (!q.hp || q.shield > this.elapsed) return false
+    q.hp = Math.max(0, q.hp - damage)
+    e.hit = q.id
+    if (!q.hp) {
+      q.back = this.elapsed + 3
+      q.deaths++
+      p.kills++
+      e.kill = true
+      this.scores[p.team]++
+      q.burn = q.frozen = q.chill = 0
+    }
+    return true
+  }
+  shoot(p, ads = false) {
+    const t = this.elapsed,
+      w = guns[p.gun]
+    p.fire = t + (p.bot ? 0.26 : w.interval)
     p.ammo--
     p.shield = 0
-    const { target: q, head, end } = trace(p, this.players, dir(p.yaw, p.pitch))
-    const e = { id: p.id, end }
-    if (q && q.shield <= t) {
-      e.hit = q.id
-      e.head = head
-      q.hp = Math.max(0, q.hp - (p.bot ? 17 : head ? 100 : 34))
-      if (!q.hp) {
-        q.back = t + 3
-        q.deaths++
-        p.kills++
-        e.kill = true
-        this.scores[p.team]++
+    // Combine pellets on each victim so a single shell emits just one hit per person.
+    const hits = new Map()
+    let end
+    for (let n = 0; n < (w.pellets || 1); n++) {
+      const angle = n * 2.4,
+        spread = (ads ? 0.048 : 0.083) * Math.sqrt(n / 7)
+      const ray = trace(
+        p,
+        this.players,
+        dir(
+          p.yaw + spread * Math.sin(angle),
+          p.pitch + spread * Math.cos(angle),
+        ),
+      )
+      if (!n) end = ray.end
+      const q = ray.target
+      if (!q || q.shield > t) continue
+      const hit = hits.get(q) || { damage: 0, head: false, end: ray.end }
+      hit.damage += p.bot ? 17 : ray.head ? w.head : w.damage
+      hit.head ||= ray.head
+      hits.set(q, hit)
+    }
+    if (!hits.size) this.events.push({ id: p.id, gun: p.gun, end })
+    let secondary = false
+    for (const [q, hit] of hits) {
+      const e = {
+        id: p.id,
+        gun: p.gun,
+        head: hit.head,
+        end: hit.end,
+        secondary,
+      }
+      secondary = true
+      this.hurt(p, q, hit.damage, e)
+      this.events.push(e)
+      if (this.scores[p.team] >= LIMIT) break
+      if (p.gun === 2 && q.hp && !q.immune) {
+        if (q.chill) {
+          q.frozen = 0.8
+          q.immune = 3
+          q.chill = 0
+          e.ice = true
+        } else q.chill = 1.5
+      }
+      if (p.gun === 5 && q.hp) {
+        q.burn = 2
+        q.burner = p.id
+        q.burnLife = p.life
+        q.burnTick = 0.5
+      }
+      if (p.gun === 6) p.hp = Math.min(p.hp + 9, 100)
+      if (p.gun === 7) {
+        const other = this.players.find(
+          (a) =>
+            a !== q &&
+            a.team === q.team &&
+            a.hp &&
+            a.shield <= t &&
+            Math.hypot(a.x - q.x, a.z - q.z, a.y - q.y) <= 5 &&
+            visible(q, a),
+        )
+        if (other) {
+          const arc = {
+            id: p.id,
+            gun: p.gun,
+            secondary: true,
+            from: hit.end,
+            end: [other.x, other.y + 1.2, other.z],
+          }
+          this.hurt(p, other, 22, arc)
+          this.events.push(arc)
+        }
       }
     }
-    this.events.push(e)
+  }
+  effects(p) {
+    for (const key of ['frozen', 'immune', 'chill', 'swap'])
+      if (p[key] > 0) p[key] = Math.max(0, p[key] - STEP)
+    if (!p.burn) return
+    const owner = this.players[p.burner]
+    if (!owner || owner.life !== p.burnLife) {
+      p.burn = 0
+      return
+    }
+    p.burn = Math.max(0, p.burn - STEP)
+    p.burnTick -= STEP
+    if (p.burnTick <= 0.0001) {
+      p.burnTick = 0.5
+      const e = { id: owner.id, gun: 5, secondary: true }
+      if (this.hurt(owner, p, 5, e)) this.events.push(e)
+    }
+  }
+  equip(p, n) {
+    if (!isGun(n) || p.gun === n || p.swap > 0) return
+    p.magazines[p.gun] = p.ammo
+    p.gun = n
+    p.ammo = p.magazines[n]
+    p.load = 0
+    p.swap = 0.32
+    // A swap cannot skip the previous weapon's cooldown.
+    p.fire = Math.max(p.fire, this.elapsed + p.swap)
   }
   tick() {
     this.elapsed += STEP
@@ -269,21 +398,30 @@ export class Match {
         if (t >= p.back) this.spawn(p)
         continue
       }
+      this.effects(p)
+      if (this.scores[p.team] >= LIMIT) break
+      if (!p.hp) continue
       if (p.load && t >= p.load) {
-        p.ammo = MAG
+        p.ammo = guns[p.gun].mag
         p.load = 0
       }
       const i = p.bot ? this.bot(p) : p.inputs.shift()
       if (!i) {
-        if (p.y > ground(p.x, p.z)) move(p, { f: 0, r: 0, yaw: p.yaw })
+        if (p.y > ground(p.x, p.z, p.y)) move(p, { f: 0, r: 0, yaw: p.yaw })
         continue
       }
-      if (!p.bot) p.ack = i.seq
+      if (!p.bot) {
+        p.ack = i.seq
+        this.equip(p, i.gun)
+      }
       p.yaw = i.yaw
       p.pitch = i.pitch
       move(p, i)
-      if (i.shoot && !p.load && p.ammo && p.fire <= t + 0.0001) this.shoot(p)
-      if ((i.reload || !p.ammo) && p.ammo < MAG && !p.load) p.load = t + LOAD
+      if (i.shoot && !p.load && p.ammo && p.fire <= t + 0.0001)
+        this.shoot(p, i.ads)
+      const w = guns[p.gun]
+      if ((i.reload || !p.ammo) && p.ammo < w.mag && !p.load)
+        p.load = t + w.load
       if (this.scores[p.team] >= LIMIT) break
     }
     if (t >= this.until || Math.max(...this.scores) >= LIMIT) this.next = t + 8
@@ -292,6 +430,11 @@ export class Match {
     const t = this.elapsed
     const players = this.players.map(
       ({
+        magazines,
+        burner,
+        burnLife,
+        burnTick,
+        immune,
         inputs,
         path,
         enemy,

@@ -1,10 +1,21 @@
+import { guns } from '../public/arsenal.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { io } from 'socket.io-client'
 import { createGame } from '../server.js'
 import { Match } from '../match.js'
-import { move, trace, dir, STEP, LOAD, MAG, LIMIT } from '../public/world.js'
+import {
+  move,
+  trace,
+  dir,
+  STEP,
+  LOAD,
+  MAG,
+  LIMIT,
+  BRIDGE,
+  wallHit,
+} from '../public/world.js'
 const idle = {
   seq: 0,
   yaw: 0,
@@ -26,16 +37,50 @@ function steps(m, t) {
   for (let i = 0; i < Math.ceil(t / STEP); i++) m.tick()
 }
 
-test('racks block travel and bullets, stairs lead to gallery', () => {
-  const p = { x: 4.7, y: 0, z: 19, vy: 0, team: 0 }
-  const q = { ...p, z: 12, team: 1, hp: 100 }
+test('racks block travel and bullets on the reading floor', () => {
+  const p = { x: 3.8, y: 0, z: 10, vy: 0, team: 0 }
+  const q = { ...p, z: 3, team: 1, hp: 100 }
   assert.equal(trace(p, [q], dir(0, 0)).target, null)
   for (let i = 0; i < 100; i++) move(p, { ...idle, f: 1 })
-  assert(p.z > 16.5 && p.z < 16.7)
-  p.x = 13
-  p.z = 19
-  for (let i = 0; i < 115; i++) move(p, { ...idle, f: 1 })
-  assert.equal(p.y, 3)
+  assert(p.z > 9.55 && p.z < 9.68)
+})
+function walk(p, f, r, count) {
+  for (let i = 0; i < count; i++) move(p, { ...idle, f, r })
+}
+test('all spawns on elevated bases, both main stairs are bidirectional', () => {
+  const m = humans()
+  for (const p of m.players) assert.equal(p.y, 3)
+  for (const p of m.players.slice(0, 2)) {
+    const s = Math.sign(p.z)
+    walk(p, s, 0, 110)
+    assert.equal(p.y, 0)
+    walk(p, -s, 0, 110)
+    assert.equal(p.y, 3)
+  }
+})
+test('both side staircases lead onto glass, with a separate route under it', () => {
+  for (const side of [-1, 1])
+    for (const team of [-1, 1]) {
+      const p = { x: side * 13, z: team * 19, y: 3, vy: 0 }
+      walk(p, team, 0, 198)
+      assert.equal(p.y, BRIDGE)
+      walk(p, 0, -side, 90)
+      assert.equal(p.y, BRIDGE)
+      assert(Math.abs(p.x) < 5)
+      const below = { ...p, y: 0 }
+      walk(below, 0, side, 16)
+      assert.equal(below.y, 0)
+      assert(Math.abs(wallHit([5, 7, 0], [0, -1, 0]) - (7 - BRIDGE)) < 1e-8)
+      walk(p, 1, 0, 59)
+      assert.equal(p.y, 2.85) // The player lands on the shelving.
+      walk(p, 0, side, 36)
+      assert.equal(p.y, 0)
+    }
+})
+test('base ledges allow a drop to the reading room', () => {
+  const p = { x: 7.7, z: 19, y: 3, vy: 0 }
+  walk(p, 1, 0, 70)
+  assert.equal(p.y, 0)
 })
 test('no duplicated inputs, teleporting, stale commands or excessive firing', () => {
   const m = humans(),
@@ -66,6 +111,7 @@ test('no duplicated inputs, teleporting, stale commands or excessive firing', ()
 test('headshot, respawn protection, round reset', () => {
   const m = humans(),
     [p, q] = m.players
+  q.x = p.x
   m.shoot(p)
   assert.equal(q.hp, 100)
   steps(m, 2)
@@ -109,6 +155,7 @@ test(
     const { code, id } = await a.emitWithAck('join', {
       mode: 'create',
       name: 'Araz',
+      gun: 1,
     })
     assert.equal(code.length, 6)
     const invalid = await b.emitWithAck('join', {
@@ -142,11 +189,99 @@ test(
       ;[packet] = await once(b, 'state')
     } while (packet.players[id].ack < 0)
     assert(packet.players[id].z < p.z)
-    assert.equal(packet.players[id].ammo, 29)
-    assert(packet.events.some((e) => e.id === id))
+    assert.equal(packet.players[id].gun, 1)
+    assert.equal(packet.players[id].ammo, 4)
+    assert(packet.events.some((e) => e.id === id && e.gun === 1))
+    a.emit('input', { ...idle, seq: 1, life: p.life, gun: 2 })
+    do {
+      ;[packet] = await once(b, 'state')
+    } while (packet.players[id].ack < 1)
+    assert.equal(packet.players[id].gun, 2)
+    assert.equal(packet.players[id].ammo, guns[2].mag)
     a.emit('leave')
     do {
       ;[packet] = await once(b, 'state')
     } while (!packet.players[id].bot)
   },
 )
+
+function duel(gun, distance = 4) {
+  const m = humans()
+  const [p, q] = m.players
+  Object.assign(p, { x: 0, y: 0, z: 9, pitch: Math.atan2(-0.5, distance) })
+  Object.assign(q, { x: 0, y: 0, z: 9 - distance, shield: 0 })
+  m.equip(p, gun)
+  steps(m, 0.4)
+  return { m, p, q }
+}
+test('switching preserves magazines and cannot bypass the AWP timer', () => {
+  const { m, p, q } = duel(1)
+  m.shoot(p, true)
+  assert.equal(q.hp, 0)
+  const ready = p.fire
+  m.equip(p, 0)
+  assert.equal(p.fire, ready)
+  steps(m, 0.35)
+  m.equip(p, 1)
+  assert.equal(p.ammo, 4)
+  steps(m, 0.35)
+  for (const bad of [-1, 1.2, '0', guns.length, {}]) m.equip(p, bad)
+  assert.equal(p.gun, 1)
+})
+test('ice slows, freezes, releases, and prevents chain freezing', () => {
+  const { m, p, q } = duel(2)
+  m.shoot(p)
+  assert(q.chill > 0)
+  steps(m, 0.23)
+  m.shoot(p)
+  assert(q.frozen > 0)
+  const z = q.z
+  move(q, { ...idle, f: 1, jump: true })
+  assert.equal(q.z, z)
+  assert.equal(q.y, 0)
+  steps(m, 0.82)
+  m.shoot(p)
+  assert(!q.chill)
+  assert(!q.frozen)
+  move(q, { ...idle, f: 1 })
+  assert(q.z < z)
+})
+test('a light automatic gives a mobility boost, a shotgun fires 8 pellets with one shell', () => {
+  const fast = duel(3).p,
+    normal = duel(0).p
+  walk(fast, 1, 0, 10)
+  walk(normal, 1, 0, 10)
+  assert(fast.z < normal.z)
+  const { m, p, q } = duel(4, 2)
+  m.shoot(p)
+  assert.equal(q.hp, 0)
+  assert.equal(p.ammo, 6)
+  assert.equal(m.events.length, 1)
+  assert.equal(p.kills, 1)
+})
+test('burn ticks expire and can award exactly one kill', () => {
+  for (const hp of [100, 49]) {
+    const { m, p, q } = duel(5)
+    q.hp = hp
+    m.shoot(p)
+    steps(m, 2.2)
+    assert.equal(q.hp, Math.max(0, hp - 50))
+    assert.equal(p.kills, hp === 49 ? 1 : 0)
+    assert.equal(q.burn, 0)
+  }
+})
+test('healing caps at 100, chain lightning only hits a nearby opponent', () => {
+  const { m, p, q } = duel(6)
+  p.hp = 95
+  m.shoot(p)
+  assert.equal(p.hp, 100)
+  const ally = m.players[2],
+    other = m.players[3]
+  Object.assign(other, { x: 1.4, z: q.z, y: 0, shield: 0 })
+  Object.assign(ally, { x: -1, z: q.z, y: 0, shield: 0 })
+  m.equip(p, 7)
+  steps(m, 0.34)
+  m.shoot(p)
+  assert.equal(other.hp, 78)
+  assert.equal(ally.hp, 100)
+})

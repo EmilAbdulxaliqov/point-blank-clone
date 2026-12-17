@@ -1,24 +1,29 @@
+import { guns } from './arsenal.js'
 import * as T from 'three'
 import { mergeGeometries } from '/merge.js'
-import { blocks } from './world.js'
+import { blocks, BRIDGE } from './world.js'
 
-const plain = new T.MeshStandardMaterial({
+const plain = new T.MeshLambertMaterial({ vertexColors: true })
+const glass = new T.MeshBasicMaterial({
   vertexColors: true,
-  roughness: 0.79,
+  transparent: true,
+  opacity: 0.34,
+  depthWrite: false,
+  side: T.DoubleSide,
 })
+const baked = new T.MeshBasicMaterial({ vertexColors: true })
 const light = new T.MeshBasicMaterial({ vertexColors: true })
-const inner = new T.MeshStandardMaterial({
+const inner = new T.MeshLambertMaterial({
   vertexColors: true,
   side: T.BackSide,
 })
-const metal = new T.MeshStandardMaterial({
+const metal = new T.MeshPhongMaterial({
   vertexColors: true,
-  roughness: 0.39,
-  metalness: 0.28,
+  shininess: 36,
 })
 const cube = new T.BoxGeometry(),
-  sphere = new T.SphereGeometry(0.5, 14, 10),
-  cylinder = new T.CylinderGeometry(0.5, 0.5, 1, 14)
+  sphere = new T.SphereGeometry(0.5, 9, 6),
+  cylinder = new T.CylinderGeometry(0.5, 0.5, 1, 9)
 const wood = 0x6b3823,
   trim = 0x3c2119,
   gold = 0xd59a46,
@@ -28,7 +33,7 @@ const wood = 0x6b3823,
 const pi = Math.PI
 
 // Batch all stationary detail by material to keep draw calls low.
-function kit() {
+function kit(stationary = false) {
   const sets = new Map(),
     m = new T.Matrix4(),
     q = new T.Quaternion(),
@@ -58,6 +63,18 @@ function kit() {
     const c = new T.Color(color),
       arr = new Float32Array(g.attributes.position.count * 3)
     for (let i = 0; i < arr.length; i += 3) c.toArray(arr, i)
+    // Bake the fixed sunlight into vertices of static props only.
+    if (stationary && (material === plain || material === metal)) {
+      const n = g.attributes.normal.array
+      for (let j = 0; j < n.length; j += 3) {
+        const k = Math.max(0, -n[j] * 0.5 + n[j + 1] * 0.8 + n[j + 2] * 0.32)
+        const l = Math.max(0, n[j] * 0.44 + n[j + 1] * 0.22 - n[j + 2] * 0.87)
+        arr[j] *= 0.53 + 0.67 * k + 0.39 * l
+        arr[j + 1] *= 0.48 + 0.59 * k + 0.29 * l
+        arr[j + 2] *= 0.42 + 0.52 * k + 0.17 * l
+      }
+      material = baked
+    }
     g.setAttribute('color', new T.BufferAttribute(arr, 3))
     if (!sets.has(material)) sets.set(material, [])
     sets.get(material).push(g)
@@ -90,7 +107,7 @@ function paint(w, h, draw, lit = false) {
   draw(canvas.getContext('2d'), w, h)
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
-  map.anisotropy = 4
+  map.anisotropy = 2
   return new (lit ? T.MeshBasicMaterial : T.MeshLambertMaterial)({
     map,
     vertexColors: true,
@@ -145,10 +162,10 @@ function bookTexture() {
 }
 function floorTexture() {
   return paint(
-    1920,
-    2816,
+    1440,
+    2112,
     (c, w, h) => {
-      c.scale(64, 64)
+      c.scale(48, 48)
       c.translate(15, 22)
       c.fillStyle = '#765341'
       c.fillRect(-15, -22, 30, 44)
@@ -193,7 +210,7 @@ function floorTexture() {
         c.strokeRect(-1, -1, 2, 2)
         c.restore()
       }
-      for (let i = 0; i < 110000; i++) {
+      for (let i = 0; i < 30000; i++) {
         c.fillStyle = rand() < 0.5 ? '#45201418' : '#fff6d311'
         c.fillRect(rand() * 30 - 15, rand() * 44 - 22, 0.04, 0.03)
       }
@@ -282,7 +299,7 @@ function windowTexture() {
   )
 }
 export function library() {
-  const { box, ball, tube, part, finish } = kit()
+  const { box, ball, tube, part, finish } = kit(true)
   const books = bookTexture(),
     windowMat = windowTexture(),
     floor = floorTexture()
@@ -291,6 +308,11 @@ export function library() {
   function shelf(x, y, z, w, h, d, side) {
     const a = side ? pi / 2 : 0
     box(0xffffff, x, y + h / 2, z, w, h, d, 0, a, 0, books)
+    if (Math.abs(x) > 14 || Math.abs(z) > 21) {
+      box(trim, x, y + h - 0.05, z, w, 0.14, d + 0.14, 0, a)
+      box(wood, x, y + h / 2, z, 0.12, h, d + 0.1, 0, a)
+      return
+    }
     for (const s of [-1, 1]) {
       const end = (col, offset, width, height) =>
         box(
@@ -340,18 +362,104 @@ export function library() {
       }
       continue
     }
-    if (type === 'step') {
-      box(wood, x, h / 2, z, w, h, d)
-      box(0xe0af64, x, h, z, w, 0.025, d * 0.32)
+    if (type === 'glass') {
+      // One layer of glass, brass perimeter and inlaid joints.
+      part(plane, 0x64d8f5, x, BRIDGE, z, w, d, 1, -pi / 2, 0, 0, glass)
+      for (const side of [-1, 1]) {
+        box(steel, 0, BRIDGE - 0.08, side * 1.95, w, 0.21, 0.15)
+        box(
+          0x8ffaff,
+          0,
+          BRIDGE + 0.035,
+          side * 1.95,
+          w,
+          0.025,
+          0.08,
+          0,
+          0,
+          0,
+          light,
+        )
+        box(gold, 0, BRIDGE - 0.04, side * 1.75, w, 0.04, 0.035)
+      }
+      for (let j = -6; j <= 6; j++) {
+        box(ink, j * 1.9, BRIDGE - 0.06, 0, 0.09, 0.12, d)
+        box(0x8ba6af, j * 1.9, BRIDGE + 0.003, 0, 0.04, 0.01, d)
+      }
+      box(steel, 0, BRIDGE - 0.065, 0, w, 0.09, 0.06)
       continue
     }
-    if (type === 'wall' || type === 'end' || type === 'gallery') {
-      box(wood, x, h / 2, z, w, h, d)
-      if (type === 'gallery') {
-        for (let i = -6; i <= 6; i += 6)
-          shelf(s * 11.68, 0, i, 5.86, 2.86, 0.55, true)
-        box(trim, x, 2.95, 0, 3.72, 0.14, 18)
+    if (type === 'base') {
+      const team = s > 0 ? 0x215692 : 0x9c302a
+      box(wood, x, 1.5, z, w, h, d)
+      box(team, x, 3.01, z, w, 0.02, d)
+      for (const edge of [-1, 1]) {
+        box(gold, edge * 2.05, 3.025, z, 0.065, 0.02, d)
+        box(gold, edge * 7, 3.025, s * 17.1, 9.3, 0.02, 0.065)
+        for (let k = 0; k < 3; k++)
+          box(
+            ivory,
+            edge * (10.4 + k * 0.42),
+            3.035,
+            s * 19.6,
+            0.18,
+            0.01,
+            1,
+            0,
+            -edge * s * 0.45,
+          )
+        shelf(edge * 6.85, 0, s * 17.24, 9, 2.94, 0.46, false)
       }
+      continue
+    }
+    if (type === 'step') {
+      const middle = x === 0
+      const bottom = middle ? 0 : 3
+      box(wood, x, (h + bottom) / 2, z, w, h - bottom, d)
+      box(
+        middle ? (z > 0 ? 0x215692 : 0x9c302a) : 0x344858,
+        x,
+        h,
+        z,
+        w - 0.32,
+        0.016,
+        d,
+      )
+      box(
+        middle ? gold : 0x82ced9,
+        x,
+        h + 0.01,
+        z + Math.sign(z) * (middle ? -1 : 1) * d * 0.41,
+        w,
+        0.018,
+        d * 0.16,
+      )
+      continue
+    }
+    if (['wall', 'end', 'gallery', 'landing'].includes(type)) {
+      box(wood, x, y + h / 2, z, w, h, d)
+      if (type === 'gallery') {
+        for (let i = -12; i <= 12; i += 6)
+          shelf(s * 11.68, 0, i, 5.86, 2.86, 0.55, true)
+        box(trim, x, 2.97, 0, 3.6, 0.06, 34)
+        for (const a of [-1, 1]) {
+          box(gold, x + a * 1.62, 3.01, 0, 0.06, 0.02, 34)
+          for (let j = 0; j < 3; j++)
+            for (const edge of [-1, 1])
+              box(
+                0x8fe6fc,
+                x + edge * 0.38,
+                3.015,
+                a * (10.4 + j * 0.58),
+                0.91,
+                0.02,
+                0.14,
+                0,
+                -a * edge * 0.54,
+              )
+        }
+      }
+      if (type === 'landing') box(steel, x, BRIDGE, 0, w, 0.02, d)
       continue
     }
     box(wood, x, y + h / 2, z, w, h, d)
@@ -439,11 +547,11 @@ export function library() {
         box(ivory, x + b * 0.43, 6, s * 21, 0.63, 0.34, 0.12, 0, 0, b * 0.46)
       }
     }
-    for (const y of [6.85, 10.6]) {
+    for (const y of [8.45, 10.6]) {
       box(trim, s * 12.95, y, 0, 4.1, 0.38, 44)
       box(gold, s * 10.88, y + 0.1, 0, 0.12, 0.07, 44)
       box(trim, s * 10.9, y + 1, 0, 0.12, 0.13, 44)
-      for (let z = -22; z <= 22; z += 0.5)
+      for (let z = -22; z <= 22; z += 1)
         box(wood, s * 10.9, y + 0.5, z, 0.06, 1, 0.06)
     }
   }
@@ -453,7 +561,7 @@ export function library() {
     box(trim, 0, 10.7, z - 2.5, 30, 0.54, 0.3)
     for (let x = -5; x <= 5; x++) box(wood, x, 10.93, z, 0.08, 0.12, 5)
   }
-  for (const z of [-11, 0, 11]) {
+  for (const z of [-11, 11]) {
     tube(ink, 0, 9.25, z, 0.05, 3.5, 0.05)
     part(
       new T.TorusGeometry(1.45, 0.07, 6, 32),
@@ -480,7 +588,7 @@ export function library() {
   ball(0xcd9147, 0, 3.21, 0, 1.7, 1.7, 1.7, 0, 0, 0, metal)
   for (let j = 0; j < 5; j++)
     part(
-      new T.TorusGeometry(1.46 + j * 0.05, 0.055, 6, 56),
+      new T.TorusGeometry(1.46 + j * 0.05, 0.055, 5, 36),
       gold,
       0,
       3.2,
@@ -507,18 +615,91 @@ export function library() {
     )
   return finish()
 }
-export function rifle(view) {
+export function rifle(view, index = 0) {
   const { box, tube, ball, part, finish } = kit()
-  const tan = 0x977347,
+  const tan = guns[index].color,
     night = 0x111416,
     edge = 0x54565a
   function barrel(col, z, r, len, y = 0, x = 0) {
     tube(col, x, y, z, r, len, r, pi / 2, 0, 0, metal)
   }
+  const length = [0.86, 1.24, 0.92, 0.65, 0.99, 0.97, 0.8, 1.04][index]
+  if (!view) {
+    // Compact silhouette for third-person characters.
+    box(ink, 0, 0, -0.12, 0.13, 0.15, 0.62)
+    box(tan, 0, 0.016, -0.19, 0.14, 0.064, 0.48)
+    box(ink, 0, 0, -length / 2, 0.055, 0.055, length)
+    box(
+      steel,
+      0,
+      0.113,
+      -0.06,
+      0.095,
+      index === 1 ? 0.13 : 0.075,
+      index === 1 ? 0.38 : 0.18,
+    )
+    box(ink, 0, -0.102, -0.08, 0.085, 0.2, 0.11, 0.14)
+    return finish()
+  }
   // Muzzle, fluted handguard, receiver and magazine.
-  barrel(ink, -0.54, 0.046, 0.56)
-  barrel(steel, -0.8, 0.06, 0.12)
-  for (const z of [-0.84, -0.815, -0.78, -0.62]) barrel(night, z, 0.065, 0.014)
+  barrel(ink, -length / 2, 0.046, length)
+  barrel(steel, 0.06 - length, 0.06, 0.12)
+  for (const z of [0.02, 0.05, 0.09]) barrel(night, z - length, 0.065, 0.014)
+  if (index === 1) {
+    barrel(steel, -1.13, 0.087, 0.22)
+    box(tan, 0, -0.035, -0.45, 0.13, 0.09, 0.65)
+    tube(steel, 0.102, 0.025, 0.05, 0.03, 0.15, 0.03, 0, 0, pi / 2)
+    ball(ink, 0.178, 0.025, 0.05, 0.064, 0.064, 0.064)
+    for (const z of [-0.22, -0.19, 0.086, 0.105])
+      part(
+        new T.TorusGeometry(0.064, 0.015, 6, 24),
+        z === 0.086 ? tan : ink,
+        0,
+        0.17,
+        z,
+        1,
+        1,
+        1,
+        0,
+        0,
+        0,
+        metal,
+      )
+    part(
+      new T.CylinderGeometry(0.065, 0.065, 0.33, 24, 1, true),
+      ink,
+      0,
+      0.17,
+      -0.057,
+      1,
+      1,
+      1,
+      pi / 2,
+      0,
+      0,
+      metal,
+    )
+  } else if (index === 4) {
+    barrel(steel, -0.63, 0.084, 0.64)
+    barrel(ink, -0.64, 0.07, 0.5, -0.076)
+    for (let j = 0; j < 8; j++)
+      barrel(wood, -0.62 + j * 0.033, 0.164, 0.027, -0.025)
+  } else if (index === 3) {
+    box(tan, 0, 0.01, -0.31, 0.122, 0.09, 0.29)
+    box(ink, 0, 0.07, -0.37, 0.06, 0.11, 0.06)
+  } else if (index) {
+    const r = index === 7 ? 0.166 : 0.142
+    for (let i = 0; i < 6; i++)
+      barrel(i % 2 ? tan : steel, -0.54 - 0.045 * i, r, 0.034)
+    for (const side of [-1, 1])
+      box(tan, side * 0.077, 0.026, -0.025, 0.015, 0.012, 0.28, 0, 0, 0, light)
+    if (index === 7)
+      for (const side of [-1, 1])
+        barrel(tan, -0.81, 0.024, 0.43, 0.055, 0.053 * side)
+    if (index === 5) barrel(ink, -0.82, 0.132, 0.21)
+    if (index === 6)
+      ball(tan, -0.078, 0.04, 0.05, 0.04, 0.07, 0.07, 0, 0, 0, light)
+  }
   box(steel, 0, 0, -0.36, 0.103, 0.107, 0.43)
   box(ink, 0, 0.01, -0.36, 0.111, 0.046, 0.41)
   for (let j = 0; j < 11; j++) {
@@ -532,13 +713,13 @@ export function rifle(view) {
   box(ink, 0, -0.145, -0.12, 0.086, 0.25, 0.114, 0.14)
   box(tan, 0, -0.176, -0.126, 0.09, 0.046, 0.117, 0.14)
   box(ink, 0, -0.14, 0.055, 0.082, 0.16, 0.081, -0.35)
-  if (!view) box(ink, 0, 0.008, 0.17, 0.087, 0.086, 0.17)
+
   box(steel, 0, 0.018, 0.16, 0.096, 0.07, 0.09)
   for (let j = 0; j < 12; j++)
     box(edge, 0, 0.074, -0.18 + j * 0.026, 0.096, 0.015, 0.016)
   for (let j = 0; j < 3; j++) {
     tube(ink, 0, 0.005, -0.101 + j * 0.082, 0.023, 0.146, 0.023, 0, 0, pi / 2)
-    box(0xe4ae48, -0.071, -0.026, -0.11 + j * 0.023, 0.003, 0.013, 0.013, 0.4)
+    box(tan, -0.071, -0.026, -0.11 + j * 0.023, 0.003, 0.013, 0.013, 0.4)
   }
   box(ink, 0, 0.093, -0.038, 0.09, 0.036, 0.145)
   box(edge, 0, 0.113, -0.038, 0.08, 0.018, 0.14)
@@ -597,10 +778,12 @@ export function rifle(view) {
       box(0x504c40, -0.122, -0.051, -0.455 + i * 0.046, 0.038, 0.049, 0.034)
     }
     ball(0x303332, -0.083, 0.007, -0.352, 0.076, 0.082, 0.185, 0.19)
-    box(0xc38e3a, -0.133, -0.048, -0.345, 0.018, 0.035, 0.061)
+    box(tan, -0.133, -0.048, -0.345, 0.018, 0.035, 0.061)
     ball(ink, 0.055, -0.123, 0.08, 0.19, 0.18, 0.18)
   }
-  return finish()
+  const model = finish()
+  model.userData.length = length
+  return model
 }
 export function operator(team, gun) {
   const color = team ? 0xe3472c : 0x298aed

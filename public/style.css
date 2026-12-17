@@ -650,3 +650,195 @@ form button {
     margin-bottom: 1em;
   }
 }
+#lobby .spec {
+  margin-bottom: 1.35em;
+}
+#loadout {
+  margin-top: 0.62em;
+  height: 3.3em;
+  justify-content: flex-start;
+  padding: 0 1.1em;
+  letter-spacing: 0;
+  gap: 0.85em;
+}
+#loadout span:last-child {
+  margin-left: auto;
+  color: var(--gold);
+  font-size: 0.88em;
+}
+#gunIcon {
+  width: 4em;
+  display: flex;
+}
+.weapon-art {
+  width: 100%;
+  height: auto;
+  fill: currentColor;
+  stroke: none;
+  filter: drop-shadow(0 4px 4px #0006);
+}
+dialog:has(#weapons:not([hidden])) {
+  width: min(910px, 95vw);
+  background: linear-gradient(120deg, #20242a, #101013);
+  padding: clamp(18px, 3vw, 32px);
+}
+#cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+#cards button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px;
+  margin: 0;
+  height: auto;
+  letter-spacing: 0;
+  text-align: left;
+  padding: 12px;
+  color: #efefed;
+  background: linear-gradient(145deg, #ffffff06, #0003);
+  border: 1px solid #ffffff22;
+}
+#cards button:hover {
+  background-color: #ffffff12;
+}
+#cards button[aria-pressed='true'] {
+  border-color: var(--tone);
+  box-shadow: inset 0 -2px var(--tone);
+  background-color: color-mix(in srgb, var(--tone) 12%, transparent);
+}
+#cards kbd {
+  color: #c8cacc;
+  font: 600 12px inter;
+  border: 1px solid #ffffff35;
+  padding: 2px 5px;
+  border-radius: 3px;
+}
+#cards svg,
+#cards small {
+  grid-column: 1/-1;
+}
+#cards small {
+  color: var(--tone);
+  font-size: 12px;
+  font-weight: 600;
+}
+#detail {
+  margin-top: 18px;
+  border-top: 1px solid #ffffff26;
+  padding: 18px 0 4px;
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+}
+#description {
+  flex: 1;
+}
+#description p {
+  margin: 6px 0;
+}
+#stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-self: center;
+  gap: 10px 18px;
+  font-size: 12px;
+  color: #ccc;
+}
+#stats b {
+  color: white;
+  margin-left: 6px;
+}
+#equip {
+  margin: 8px 0 0 auto;
+  width: min(100%, 260px);
+}
+#scope,
+#statusFX {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#scope {
+  background: radial-gradient(
+    circle closest-side,
+    transparent 64%,
+    #17170b44 78%,
+    #060608 81%
+  );
+  display: grid;
+  place-items: center;
+}
+#scope:before,
+#scope:after {
+  content: '';
+  position: absolute;
+  display: block;
+  width: 80vmin;
+  height: 2px;
+  background:
+    linear-gradient(to right, #171619 30%, transparent 30% 70%, #171619 70%),
+    linear-gradient(#1d1818, #1d1818) center/100% 1px no-repeat;
+}
+#scope:after {
+  transform: rotate(90deg);
+}
+#statusFX.frozen {
+  box-shadow: inset 0 0 14vw #66dbff;
+  background: #65dfff28;
+}
+#statusFX.chill {
+  box-shadow: inset 0 0 7vw #73dfff88;
+}
+#statusFX.burn {
+  box-shadow: inset 0 0 9vw #ff6b24b0;
+}
+#fps {
+  position: absolute;
+  bottom: 1%;
+  left: 3%;
+  font: 600 11px inter;
+  color: #e2e2dc;
+}
+#hud * {
+  backdrop-filter: none;
+}
+#ammo small {
+  font-size: 13px;
+}
+@media (max-width: 680px) {
+  #cards {
+    grid-template-columns: 1fr 1fr;
+  }
+  #cards button {
+    padding: 8px;
+  }
+  #detail {
+    display: block;
+  }
+  #stats {
+    margin-top: 10px;
+  }
+}
+@media (max-height: 650px) {
+  #lobby {
+    font-size: min(2.1vh, 14px);
+  }
+  #cards svg {
+    height: 7vh;
+  }
+  #lobby .spec {
+    margin-bottom: 0.7em;
+  }
+  #cards button {
+    padding: 8px;
+  }
+  #detail {
+    margin-top: 12px;
+    padding-top: 10px;
+  }
+  #weapons h2 {
+    margin-bottom: 14px;
+  }
+}

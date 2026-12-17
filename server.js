@@ -14,6 +14,8 @@ for (const file of [
   'game.js',
   'scene.js',
   'world.js',
+  'arsenal.js',
+  'loadout.js',
   'models.js',
   'logo.svg',
   'grain.png',
@@ -105,7 +107,7 @@ export function createGame() {
         match.public = data?.mode === 'quick'
         rooms.set(code, match)
       }
-      player = match.join(name)
+      player = match.join(name, data?.gun)
       if (!player) return ack({ error: 'Otaq doludur.' })
       room = match
       socket.join(room.code)

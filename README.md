@@ -15,6 +15,29 @@ npm start
 
 [Oyunu aç](http://localhost:3000). WebGL 2 dəstəyi olan masaüstü brauzer, klaviatura və siçan lazımdır. Serverin portunu `PORT` mühit dəyişəni ilə seçə bilərsən. Avtomatik sınaqları `npm test` işə salır.
 
+## Xəritə və taktika
+
+Hər iki komanda zalın əks uclarındakı yuxarı bazalarda oyuna başlayır. Düz qarşıdakı geniş pilləkənlər oxu zalına enir. Bazanın kənarından aşağı tullanmaq da mümkündür. Yuxarıda qalmaq üçün rəflərin arxasından sağ və ya sol qalereyaya keç. Göy oxlarla işarələnmiş yan pilləkənlər mərkəzi zalın üzərindəki **şüşəli körpüyə** aparır. Radar körpünü açıq mavi, pilləkənləri sarı göstərir. Şüşənin altı görünür, lakin güllələr şüşədən keçmir.
+
+## Silahlar
+
+Giriş ekranında **Silah seç** düyməsini sıx. Döyüşdə **B** ilə menyunu açıb silahı təsdiqlə və ya **1–8** düymələri ilə birbaşa dəyiş. Menyu açıq olanda döyüş davam edir. Silahlar ayrıca daraq saxlayır. Silah dəyişikliyi yarımçıq doldurmanı dayandırır. Atışlar arasındakı gözləmə vaxtı silahı dəyişəndə də qüvvədə qalır.
+
+| Düymə | Silah | Gövdəyə zərər | Daraq | Üstünlük |
+| --- | --- | --- | --- | --- |
+| 1 | KAR-30 | 34 | 30 | Başdan bir vuruşla 100 zərər |
+| 2 | AWP | 105 | 5 | Uzaq məsafə üçün optik nişangah |
+| 3 | Şaxta | 24 | 18 | İlk vuruş yavaşıdır, 1,5 saniyə ərzində ikinci vuruş hərəkəti 0,8 saniyəlik dayandırır |
+| 4 | Qasırğa | 18 | 36 | 15% sürətli hərəkət və yüksək atəş tempi |
+| 5 | Tufan | 16 × 8 | 7 | Yaxın məsafədə güclü atəş, sağ kliklə daha az səpələnmə |
+| 6 | Köz | 30 | 20 | Yanma 2 saniyədə əlavə 20 zərər verir |
+| 7 | Nəbz | 25 | 22 | Hər uğurlu vuruş 9 can bərpa edir |
+| 8 | İldırım | 43 | 12 | 5 metr daxilindəki ikinci rəqibə 22 zərər ötürür |
+
+## Performans
+
+Sol aşağıdakı FPS göstəricisi saniyədə çəkilən kadrların sayını göstərir. **Ayarlar → Qrafika → Avtomatik** rejimi kadr sürəti azaldıqda 3D səhnənin ölçüsünü kiçildir. Menyu və nişangah kəskin qalır. Sabit aşağı ölçü üçün **Aşağı** seç. Brauzerdə aparat sürətləndirməsinin aktiv olduğuna əmin ol.
+
 ## Dostlarla oynamaq
 
 1. Hamı eyni serverin ünvanını açmalıdır. Eyni Wi-Fi şəbəkəsində dostların server kompüterinin yerli IP ünvanını və portunu yaza bilərlər, məsələn `http://192.168.1.25:3000`.
@@ -45,6 +68,8 @@ Otaqlar bir Node.js prosesinin yaddaşında saxlanır. Bir instansiya işlət. P
 | Boşluq | Tullanma |
 | Sol klik | Atəş |
 | Sağ klik | Nişan alma |
+| B | Silah seçimi |
+| 1–8 | Silahı dəyişmək |
 | R | Darağı dəyişmək |
 | Tab | Nəticələr |
 | Esc | Menyu, səs, qrafika və həssaslıq |
@@ -55,6 +80,7 @@ Otaqlar bir Node.js prosesinin yaddaşında saxlanır. Bir instansiya işlət. P
 - `match.js` hərəkəti, botların marşrutunu, atəş sürətini, zərəri və xalları serverdə hesablayır.
 - `public/world.js` xəritənin ölçülərini, toqquşma və atış hesablamalarını saxlayır.
 - `public/models.js` və `public/scene.js` modelləri, materialları, kameranı və radarı yaradır.
+- `public/arsenal.js` silah xüsusiyyətlərini, `public/loadout.js` silah seçimini idarə edir.
 - `public/game.js` menyunu, idarəetməni, səsi və serverlə sinxronlaşmanı təmin edir.
 
 Menyu üçün yaradılmış fon şəkli oyun səhnəsindən ayrıdır. Şriftlər Inter və Anton, kitabxanalar Three.js və Socket.IO-dur. Bu müstəqil layihədə orijinal xəritə və modellər istifadə olunur.

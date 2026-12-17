@@ -101,6 +101,10 @@
             autocomplete="off"
             aria-label="Oyunçu adı" /><svg><use href="#pen" /></svg
         ></label>
+        <button class="armory" id="loadout">
+          <span id="gunIcon"></span><strong>KAR-30</strong
+          ><span>Silah seç ›</span>
+        </button>
         <button class="primary" id="quick">
           <svg viewBox="0 0 20 20" fill="currentColor" stroke="none">
             <path d="M4 2v16l14-8z" /></svg
@@ -120,6 +124,8 @@
       </footer>
     </main>
     <section id="hud" hidden>
+      <div id="scope" hidden></div>
+      <div id="statusFX"></div>
       <div id="score">
         <b>0</b>
         <div><strong>05:00</strong><small>30 XAL</small></div>
@@ -140,12 +146,28 @@
       </div>
       <div id="ammo"><small>KAR-30</small><span>30</span> / ∞</div>
       <div id="board" hidden></div>
-      <div id="hint">ESC · Menyu &nbsp; TAB · Nəticələr</div>
+      <div id="hint">
+        B · Silahlar &nbsp; 1–8 · Dəyiş &nbsp; TAB · Nəticələr &nbsp; ESC ·
+        Menyu
+      </div>
+      <div id="fps"></div>
     </section>
     <dialog id="popup">
       <button id="closeBtn" class="square" aria-label="Bağla">
         <svg><use href="#close" /></svg>
       </button>
+      <section id="weapons">
+        <h2>Silah seçimi</h2>
+        <div id="cards"></div>
+        <div id="detail">
+          <div id="description">
+            <strong></strong>
+            <p></p>
+          </div>
+          <div id="stats"></div>
+        </div>
+        <button id="equip" class="primary">SİLAHI SEÇ</button>
+      </section>
       <section id="rooms">
         <h2>Özəl otaq</h2>
         <p>Yeni otaq yarat və altı simvolluq kodu dostlarınla paylaş.</p>
@@ -174,6 +196,7 @@
         <label
           >Qrafika
           <select id="quality">
+            <option value="0">Avtomatik</option>
             <option value="0.65">Aşağı</option>
             <option value="1">Orta</option>
             <option value="1.5">Yüksək</option>
@@ -194,6 +217,8 @@
           <dd>Sol klik</dd>
           <dt>Nişan alma</dt>
           <dd>Sağ klik</dd>
+          <dt>Silah seçimi</dt>
+          <dd>B / 1–8</dd>
           <dt>Darağı dəyiş</dt>
           <dd>R</dd>
           <dt>Nəticələr</dt>
@@ -211,6 +236,7 @@
         <p id="pausetext"></p>
         <button class="primary done">DAVAM ET</button
         ><button id="copy">OTAQ KODUNU KOPYALA</button
+        ><button class="armory">SİLAHLAR</button
         ><button class="settings">AYARLAR</button
         ><button class="help">İDARƏETMƏ</button
         ><button id="exit">DÖYÜŞDƏN ÇIX</button>
