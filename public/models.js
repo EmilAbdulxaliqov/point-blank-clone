@@ -12,6 +12,10 @@ const glass = new T.MeshBasicMaterial({
   side: T.DoubleSide,
 })
 const baked = new T.MeshBasicMaterial({ vertexColors: true })
+const lattice = new T.MeshBasicMaterial({
+  vertexColors: true,
+  side: T.DoubleSide,
+})
 const light = new T.MeshBasicMaterial({ vertexColors: true })
 const inner = new T.MeshLambertMaterial({
   vertexColors: true,
@@ -60,6 +64,25 @@ function kit(stationary = false) {
       scale.set(w, h, d),
     )
     g.applyMatrix4(m)
+    // Remove faces which are outside every possible camera position. Do this
+    // before merging, once, to avoid sending hidden triangles every frame.
+    if (stationary && geometry === cube) {
+      const faces = []
+      for (let i = 0; i < 36; i += 6) {
+        const j = g.index.array[i]
+        const n = g.attributes.normal,
+          p = g.attributes.position
+        if (
+          (n.getY(j) > 0.999 && p.getY(j) > 8) ||
+          (n.getY(j) < -0.999 && p.getY(j) < 0.5) ||
+          (Math.abs(n.getZ(j)) > 0.999 && p.getZ(j) * n.getZ(j) > 21) ||
+          (Math.abs(n.getX(j)) > 0.999 && p.getX(j) * n.getX(j) > 14)
+        )
+          continue
+        for (let k = i; k < i + 6; k++) faces.push(g.index.array[k])
+      }
+      g.setIndex(faces)
+    }
     const c = new T.Color(color),
       arr = new Float32Array(g.attributes.position.count * 3)
     for (let i = 0; i < arr.length; i += 3) c.toArray(arr, i)
@@ -82,7 +105,13 @@ function kit(stationary = false) {
   function finish() {
     const group = new T.Group()
     for (const [material, gs] of sets) {
-      group.add(new T.Mesh(mergeGeometries(gs), material))
+      const mesh = new T.Mesh(mergeGeometries(gs), material)
+      if (stationary) {
+        mesh.matrixAutoUpdate = false
+        // Draw the solid architecture before the large background textures.
+        if (material.map) mesh.renderOrder = material.userData.order
+      }
+      group.add(mesh)
       for (const g of gs) g.dispose()
     }
     return group
@@ -107,7 +136,7 @@ function paint(w, h, draw, lit = false) {
   draw(canvas.getContext('2d'), w, h)
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
-  map.anisotropy = 2
+  map.anisotropy = 1
   return new (lit ? T.MeshBasicMaterial : T.MeshLambertMaterial)({
     map,
     vertexColors: true,
@@ -303,16 +332,38 @@ export function library() {
   const books = bookTexture(),
     windowMat = windowTexture(),
     floor = floorTexture()
+  windowMat.userData.order = 1
+  books.userData.order = 2
+  floor.userData.order = 3
   const plane = new T.PlaneGeometry()
-  box(0xffffff, 0, -0.06, 0, 30, 0.12, 44, 0, 0, 0, floor)
+  function inset(col, x, y, z, w, d, turn = 0, mat = plain) {
+    part(plane, col, x, y, z, w, d, 1, -pi / 2, 0, turn, mat)
+  }
+  inset(0xffffff, 0, 0, 0, 30, 44, 0, floor)
   function shelf(x, y, z, w, h, d, side) {
     const a = side ? pi / 2 : 0
-    box(0xffffff, x, y + h / 2, z, w, h, d, 0, a, 0, books)
     if (Math.abs(x) > 14 || Math.abs(z) > 21) {
+      // Only the inner face of the book stacks along the walls can be seen.
+      const sign = Math.sign(side ? x : z)
+      part(
+        plane,
+        0xffffff,
+        x - (side ? (sign * d) / 2 : 0),
+        y + h / 2,
+        z - (side ? 0 : (sign * d) / 2),
+        w,
+        h,
+        1,
+        0,
+        side ? (-sign * pi) / 2 : sign === 1 ? pi : 0,
+        0,
+        books,
+      )
       box(trim, x, y + h - 0.05, z, w, 0.14, d + 0.14, 0, a)
       box(wood, x, y + h / 2, z, 0.12, h, d + 0.1, 0, a)
       return
     }
+    box(0xffffff, x, y + h / 2, z, w, h, d, 0, a, 0, books)
     for (const s of [-1, 1]) {
       const end = (col, offset, width, height) =>
         box(
@@ -416,22 +467,20 @@ export function library() {
       const middle = x === 0
       const bottom = middle ? 0 : 3
       box(wood, x, (h + bottom) / 2, z, w, h - bottom, d)
-      box(
+      inset(
         middle ? (z > 0 ? 0x215692 : 0x9c302a) : 0x344858,
         x,
-        h,
+        h + 0.008,
         z,
         w - 0.32,
-        0.016,
         d,
       )
-      box(
+      inset(
         middle ? gold : 0x82ced9,
         x,
-        h + 0.01,
+        h + 0.019,
         z + Math.sign(z) * (middle ? -1 : 1) * d * 0.41,
         w,
-        0.018,
         d * 0.16,
       )
       continue
@@ -552,7 +601,20 @@ export function library() {
       box(gold, s * 10.88, y + 0.1, 0, 0.12, 0.07, 44)
       box(trim, s * 10.9, y + 1, 0, 0.12, 0.13, 44)
       for (let z = -22; z <= 22; z += 1)
-        box(wood, s * 10.9, y + 0.5, z, 0.06, 1, 0.06)
+        part(
+          plane,
+          0x5d2e21,
+          s * 10.9,
+          y + 0.5,
+          z,
+          0.075,
+          1,
+          1,
+          0,
+          pi / 2,
+          0,
+          lattice,
+        )
     }
   }
   box(0x533325, 0, 11.5, 0, 30, 0.7, 44)
@@ -588,7 +650,7 @@ export function library() {
   ball(0xcd9147, 0, 3.21, 0, 1.7, 1.7, 1.7, 0, 0, 0, metal)
   for (let j = 0; j < 5; j++)
     part(
-      new T.TorusGeometry(1.46 + j * 0.05, 0.055, 5, 36),
+      new T.TorusGeometry(1.46 + j * 0.05, 0.055, 4, 28),
       gold,
       0,
       3.2,
@@ -602,15 +664,13 @@ export function library() {
       metal,
     )
   for (let i = 0; i < 130; i++)
-    box(
+    inset(
       0xf0dbac,
       (rand() - 0.5) * 22,
-      0.012,
+      0.014,
       (rand() - 0.5) * 41,
       0.24,
-      0.005,
       0.34,
-      0,
       rand() * pi,
     )
   return finish()
@@ -1125,10 +1185,12 @@ export function rifle(view, index = 0) {
   model.userData.length = length
   return model
 }
+const limb = new T.SphereGeometry(0.5, 7, 4)
 export function operator(team, gun) {
   const color = team ? 0xe3472c : 0x298aed
   const uniform = team ? 0x934338 : 0x2b5077
-  const { box, ball, tube, finish } = kit()
+  const { box, part, tube, finish } = kit()
+  const ball = (...args) => part(limb, ...args)
   ball(uniform, 0, 1.14, 0, 0.69, 0.71, 0.44)
   box(ink, 0, 1.16, 0, 0.53, 0.52, 0.41)
   box(uniform, 0, 1.23, 0.23, 0.43, 0.46, 0.16)

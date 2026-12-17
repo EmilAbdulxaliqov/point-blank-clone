@@ -661,14 +661,18 @@ form button {
   letter-spacing: 0;
   gap: 0.85em;
 }
-#loadout span:last-child {
-  margin-left: auto;
-  color: var(--gold);
-  font-size: 0.88em;
-}
-#gunIcon {
-  width: 4em;
+#loadout span {
   display: flex;
+  flex: 1;
+  min-width: 0;
+}
+#loadout span svg {
+  width: 25%;
+}
+#loadout strong {
+  font-size: 0.88em;
+  color: var(--gold);
+  white-space: nowrap;
 }
 .weapon-art {
   width: 100%;
@@ -708,7 +712,15 @@ dialog:has(#weapons:not([hidden])) {
   box-shadow: inset 0 -2px var(--tone);
   background-color: color-mix(in srgb, var(--tone) 12%, transparent);
 }
-#cards kbd {
+#cards i {
+  visibility: hidden;
+  font-style: normal;
+}
+#cards [aria-pressed='true'] i {
+  visibility: visible;
+  color: var(--tone);
+}
+#categories kbd {
   color: #c8cacc;
   font: 600 12px inter;
   border: 1px solid #ffffff35;
@@ -874,25 +886,92 @@ dialog:has(#weapons:not([hidden])) {
   margin-bottom: 14px;
 }
 #categories button {
-  width: auto;
-  margin: 0;
+  min-width: 0;
   flex: 1;
+  margin: 0;
+  height: 58px;
+  justify-content: flex-start;
+  gap: 10px;
   letter-spacing: 0;
-  font-size: 14px;
-  height: 39px;
-  padding: 0 8px;
-  white-space: nowrap;
+  padding: 0 12px;
+  text-align: left;
+  border: 1px solid #ffffff2a;
 }
 #categories button[aria-pressed='true'] {
   background: var(--gold);
-  color: #18191b;
+  color: #16191d;
+  border-color: var(--gold);
+}
+#categories button[aria-pressed='true'] kbd {
+  background: #17191d;
+  color: var(--gold);
+}
+#categories button span {
+  min-width: 0;
 }
 #categories kbd {
-  opacity: 0.72;
-  margin-left: 5px;
+  font-size: 14px;
+  min-width: 25px;
+  line-height: 21px;
+  text-align: center;
+}
+#categories small,
+#categories strong {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#categories small {
+  font-size: 11px;
+  opacity: 0.79;
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+#categories strong {
+  font-size: 14px;
 }
 #weapons h2 {
-  margin-bottom: 18px;
+  margin: 0 0 6px;
+}
+#setHelp {
+  margin: 0 0 16px;
+  color: #b7b8be;
+  font-size: 13px;
+}
+@media (max-width: 680px) {
+  #categories {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  #categories button {
+    width: 100%;
+  }
+}
+@media (max-height: 730px) and (min-width: 681px) {
+  dialog:has(#weapons:not([hidden])) {
+    padding: 18px 24px;
+  }
+  #categories button {
+    height: 47px;
+  }
+  #weapons #cards svg {
+    height: 8vh;
+  }
+  #cards button {
+    padding: 8px;
+  }
+  #description p {
+    font-size: 13px;
+  }
+  #setHelp,
+  #categories {
+    margin-bottom: 10px;
+  }
+  #detail {
+    margin-top: 12px;
+    padding-top: 10px;
+  }
 }
 #cards svg {
   max-height: clamp(42px, 10vh, 78px);
@@ -915,7 +994,88 @@ dialog:has(#weapons:not([hidden])) {
 #reserve {
   font-style: normal;
 }
-@media (max-width: 1050px) {
+#hint {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  bottom: 2.3%;
+}
+#hint small {
+  color: #eee;
+  font-size: 11px;
+  font-weight: 600;
+}
+#slots {
+  display: flex;
+  gap: 4px;
+}
+#slots span {
+  position: relative;
+  min-width: 0;
+  width: clamp(78px, 10vw, 116px);
+  background: #111520bf;
+  border-bottom: 2px solid transparent;
+  padding: 4px 4px 5px;
+  border-radius: 4px;
+  color: #d2d5db;
+}
+#slots span.active {
+  color: white;
+  border-color: var(--tone);
+  background: #141823f2;
+}
+#slots kbd {
+  position: absolute;
+  left: 6px;
+  top: 5px;
+  font: 700 12px inter;
+}
+#slots span.active kbd {
+  color: var(--tone);
+}
+#slots svg {
+  display: block;
+  height: 26px;
+  filter: none;
+}
+#slots b {
+  display: block;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#ammo.empty #actionHint,
+#ammo.empty span {
+  color: #ff9e69;
+}
+#ammo.low span {
+  color: var(--gold);
+}
+#reserve {
+  font-size: 21px;
+  font-weight: 600;
+}
+@media (max-width: 895px) {
+  #slots span {
+    width: 75px;
+  }
+  #slots b,
+  #hint small {
+    display: none;
+  }
+  #ammo,
+  #health {
+    padding: 7px 11px;
+  }
+  #slots svg {
+    height: 21px;
+  }
+  #hint {
+    bottom: 5%;
+  }
+}
+@media (max-width: 690px) {
   #hint {
     display: none;
   }

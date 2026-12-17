@@ -101,10 +101,7 @@
             autocomplete="off"
             aria-label="Oyunçu adı" /><svg><use href="#pen" /></svg
         ></label>
-        <button class="armory" id="loadout">
-          <span id="gunIcon"></span><strong>KAR-30</strong
-          ><span>Silah seç ›</span>
-        </button>
+        <button class="armory" id="loadout">Silah dəsti</button>
         <button class="primary" id="quick">
           <svg viewBox="0 0 20 20" fill="currentColor" stroke="none">
             <path d="M4 2v16l14-8z" /></svg
@@ -161,13 +158,13 @@
         <div></div>
       </div>
       <div id="ammo">
-        <small>KAR-30</small><span>30</span><em id="reserve"> / ∞</em>
+        <small>KAR-30</small><span>30</span><em id="reserve"> / 90</em>
         <div id="actionHint"></div>
       </div>
       <div id="board" hidden></div>
       <div id="hint">
-        B · Silahlar &nbsp; P · Tapança &nbsp; V · Bıçaq &nbsp; G · Qumbara
-        &nbsp; Q · Əvvəlki
+        <div id="slots"></div>
+        <small>B · Dəsti dəyiş &nbsp; Q · Əvvəlki silah</small>
       </div>
       <div id="fps"></div>
     </section>
@@ -176,7 +173,10 @@
         <svg><use href="#close" /></svg>
       </button>
       <section id="weapons">
-        <h2>Silah seçimi</h2>
+        <h2>Silah dəsti</h2>
+        <p id="setHelp">
+          Hər bölmədən bir silah seç. Döyüşdə 1–4 ilə silahı, B ilə dəsti dəyiş.
+        </p>
         <div id="categories"></div>
         <div id="cards"></div>
         <div id="detail">
@@ -190,7 +190,7 @@
           <button id="listen">
             <svg><use href="#sound" /></svg>Səsi dinlə
           </button>
-          <button id="equip" class="primary">SİLAHI SEÇ</button>
+          <button id="equip" class="primary">DƏSTİ SAXLA</button>
         </div>
       </section>
       <section id="rooms">
@@ -240,16 +240,16 @@
           <dd>Space</dd>
           <dt>Çömbəlmə</dt>
           <dd>Ctrl / C</dd>
-          <dt>Atəş</dt>
-          <dd>Sol klik</dd>
-          <dt>Nişan alma</dt>
+          <dt>Davamlı atəş</dt>
+          <dd>Sol düyməni saxla</dd>
+          <dt>Nişangahı aç / bağla</dt>
           <dd>Sağ klik</dd>
-          <dt>AWP optikası</dt>
-          <dd>Sağ kliklə aç / bağla</dd>
-          <dt>Silah seçimi</dt>
-          <dd>B / 1–8</dd>
-          <dt>Tapança · Bıçaq · Qumbara</dt>
-          <dd>P · V · G</dd>
+          <dt>Silah dəstini dəyiş</dt>
+          <dd>B</dd>
+          <dt>Əsas silah · Tapança</dt>
+          <dd>1 · 2</dd>
+          <dt>Bıçaq · Qumbara</dt>
+          <dd>3 · 4</dd>
           <dt>Əvvəlki silah</dt>
           <dd>Q</dd>
           <dt>Bıçaqla vur / at</dt>

@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
 import { Server } from 'socket.io'
+import { validKit } from './public/arsenal.js'
 import { Match } from './match.js'
 import { STEP } from './public/world.js'
 
@@ -17,6 +18,7 @@ for (const file of [
   'world.js',
   'arsenal.js',
   'audio.js',
+  'synth-worker.js',
   'loadout.js',
   'models.js',
   'logo.svg',
@@ -88,6 +90,8 @@ export function createGame() {
     }
     socket.on('join', (data, ack) => {
       if (typeof ack !== 'function' || room) return
+      if (data?.kit !== undefined && !validKit(data.kit))
+        return ack({ error: 'Silah dəstini yenidən seç.' })
       const name =
         (typeof data?.name === 'string' ? data.name : '')
           .replace(/[^\p{L}\p{N} _-]/gu, '')
@@ -114,11 +118,14 @@ export function createGame() {
         match.public = data?.mode === 'quick'
         rooms.set(code, match)
       }
-      player = match.join(name, data?.gun)
+      player = match.join(name, data?.gun, data?.kit)
       if (!player) return ack({ error: 'Otaq doludur.' })
       room = match
       socket.join(room.code)
       ack({ id: player.id, code: room.public ? '' : room.code })
+    })
+    socket.on('kit', (kit) => {
+      if (room) room.configure(player, kit)
     })
     socket.on('input', (i) => {
       if (room) room.input(player, i)

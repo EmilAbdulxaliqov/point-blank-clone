@@ -1,4 +1,12 @@
-import { guns, isGun, categories } from './arsenal.js'
+import {
+  guns,
+  isGun,
+  categories,
+  defaultKit,
+  slotOf,
+  validKit,
+  spareRounds,
+} from './arsenal.js'
 
 // Side profile illustrations share the same accents as the in-game models.
 const profile = [
@@ -97,19 +105,31 @@ function art(n) {
   )
 }
 const $ = (id) => document.getElementById(id)
+function readKit() {
+  try {
+    const saved = JSON.parse(localStorage.arxivKit ?? 'null')
+    if (validKit(saved)) return saved
+  } catch {}
+  const kit = [...defaultKit]
+  const previous = Number(localStorage.arxivWeapon)
+  if (isGun(previous)) kit[slotOf(previous)] = previous
+  return kit
+}
 export function loadout(open, done, listen) {
-  let chosen = Number(localStorage.arxivWeapon),
-    preview
-  if (!isGun(chosen)) chosen = 0
-  let last = chosen === 0 ? 1 : 0
-  const memory = new Map()
-  const groups = categories.map((c) => {
-    const indices = guns.flatMap((w, i) => (w.type === c.type ? [i] : []))
+  let kit = readKit(),
+    draft,
+    active = 0,
+    last = 1,
+    tab = 0,
+    confirmed = false
+  const groups = categories.map((category, i) => {
     const b = document.createElement('button')
-    b.innerHTML = c.title + ' <kbd>' + c.key + '</kbd>'
-    b.onclick = () => review(memory.get(c.type) ?? indices[0])
+    b.onclick = () => review(i)
     $('categories').append(b)
-    return { ...c, b, indices }
+    return {
+      b,
+      indices: guns.flatMap((w, n) => (w.type === category.type ? [n] : [])),
+    }
   })
   const cards = guns.map((w, n) => {
     const b = document.createElement('button')
@@ -117,26 +137,38 @@ export function loadout(open, done, listen) {
     b.innerHTML =
       '<strong>' +
       w.name +
-      '</strong><kbd>' +
-      (groups.find((g) => g.type === w.type).indices.indexOf(n) + 1) +
-      '</kbd>' +
+      '</strong><i aria-hidden="true">✓</i>' +
       art(n) +
       '<small>' +
       w.effect +
       '</small>'
-    b.onclick = () => review(n)
-
+    b.onclick = () => {
+      draft[tab] = n
+      review(tab)
+    }
     return b
   })
-  function review(n) {
-    const type = guns[n].type
-    if (guns[preview]?.type !== type) {
-      const group = groups.find((c) => c.type === type)
-      $('cards').replaceChildren(...group.indices.map((i) => cards[i]))
+  function review(i) {
+    if (!groups[i]) return
+    const group = groups[i]
+    if (tab !== i || !$('cards').children.length) {
+      $('cards').replaceChildren(...group.indices.map((n) => cards[n]))
       $('cards').classList.toggle('six', group.indices.length === 6)
-      for (const c of groups) c.b.setAttribute('aria-pressed', c === group)
     }
-    preview = n
+    tab = i
+    groups.forEach(({ b }, slot) => {
+      b.setAttribute('aria-pressed', slot === tab)
+      const w = guns[draft[slot]]
+      b.innerHTML =
+        '<kbd>' +
+        (slot + 1) +
+        '</kbd><span><small>' +
+        categories[slot].title +
+        '</small><strong>' +
+        w.name +
+        '</strong></span>'
+    })
+    const n = draft[tab]
     cards.forEach((b, j) => b.setAttribute('aria-pressed', n === j))
     const w = guns[n]
     $('description').firstElementChild.textContent = w.kind + ' · ' + w.effect
@@ -159,52 +191,85 @@ export function loadout(open, done, listen) {
             ]
           : [
               ['Zərər', w.damage + (w.pellets ? ' × ' + w.pellets : '')],
-              ['Daraq', w.mag],
+              ['Daraq / ehtiyat', w.mag + ' / ' + spareRounds(w)],
               ['Atış/dəq', Math.round(60 / w.interval)],
-              ['Dəyişmə', w.load + ' san.'],
+              ['Doldurma', w.load + ' san.'],
             ]
     )
       .map(([label, value]) => '<span>' + label + '<b>' + value + '</b></span>')
       .join('')
-    $('equip').textContent = w.name + ' seç'
   }
-  function select(n) {
-    if (!isGun(n)) return
-    if (chosen !== n) last = chosen
-    chosen = n
-    memory.set(guns[n].type, n)
-    localStorage.arxivWeapon = n
-    $('gunIcon').innerHTML = art(n)
-    $('loadout').querySelector('strong').textContent = guns[n].name
+  function display() {
+    $('loadout').innerHTML =
+      '<span>' + kit.map(art).join('') + '</span><strong>Silah dəsti ›</strong>'
+    $('loadout').title = kit.map((n) => guns[n].name).join(' · ')
+    $('slots').innerHTML = kit
+      .map(
+        (n, i) =>
+          '<span style="--tone:' +
+          guns[n].color +
+          '"><kbd>' +
+          (i + 1) +
+          '</kbd>' +
+          art(n) +
+          '<b>' +
+          guns[n].name +
+          '</b></span>',
+      )
+      .join('')
+    highlight()
   }
-  function show() {
-    review(chosen)
+  function highlight() {
+    Array.from($('slots').children).forEach((el, i) =>
+      el.classList.toggle('active', i === active),
+    )
+  }
+  function select(i) {
+    if (!groups[i] || active === i) return
+    last = active
+    active = i
+    highlight()
+  }
+  function reset() {
+    active = 0
+    last = 1
+    highlight()
+  }
+  function show(label = 'DƏSTİ SAXLA') {
+    draft = [...kit]
+    review(active)
+    $('equip').textContent = label
     open()
   }
-  select(chosen)
-  document.querySelectorAll('.armory').forEach((b) => (b.onclick = show))
-  $('listen').onclick = () => listen(preview)
+  display()
+  $('listen').onclick = () => listen(draft[tab])
   $('equip').onclick = () => {
-    select(preview)
-    done()
+    const changed = kit[tab] !== draft[tab]
+    kit = [...draft]
+    localStorage.arxivKit = JSON.stringify(kit)
+    confirmed = true
+    display()
+    done(changed ? tab : active)
   }
   return {
     show,
+    review,
     select,
+    reset,
     previous() {
       select(last)
     },
-    cycle(key) {
-      const g = groups.find((c) => c.key === key)
-      const i = g.indices.indexOf(chosen)
-      select(
-        i < 0
-          ? (memory.get(g.type) ?? g.indices[0])
-          : g.indices[(i + 1) % g.indices.length],
-      )
+    get kit() {
+      return kit
+    },
+    get confirmed() {
+      return confirmed
+    },
+    get active() {
+      return active
     },
     get slot() {
-      return chosen
+      return kit[active]
     },
   }
 }

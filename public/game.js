@@ -1,5 +1,5 @@
 import { mixer } from './audio.js'
-import { guns, isGun, isFirearm, shortcut } from './arsenal.js'
+import { guns, isFirearm, slotOf } from './arsenal.js'
 import { loadout } from './loadout.js'
 import { engine } from './scene.js'
 import { STEP, move, clamp } from './world.js'
@@ -27,10 +27,12 @@ let game,
   pending = [],
   seq = 0,
   joining = false,
+  joinAfterKit = null,
   paused = false,
   tab = false,
   toastTimer,
   killTimer,
+  reloadTap = false,
   jumpTap = false,
   fireTap = false
 const nick = $('#nickname')
@@ -86,7 +88,15 @@ function show(panel) {
 function resetInput() {
   cancelSounds()
   keys.clear()
-  aim.shoot = aim.ads = aim.walk = aim.sprint = tab = jumpTap = fireTap = false
+  aim.shoot =
+    aim.ads =
+    aim.walk =
+    aim.sprint =
+    tab =
+    reloadTap =
+    jumpTap =
+    fireTap =
+      false
 }
 function pause() {
   if (id === null || paused) return
@@ -106,6 +116,7 @@ function lock() {
   } catch {}
 }
 function close() {
+  joinAfterKit = null
   if (id !== null && $('#pause').hidden) {
     show('pause')
     return
@@ -119,9 +130,16 @@ function close() {
 }
 const weapons = loadout(
   () => show('weapons'),
-  () => {
+  (slot) => {
     dialog.close()
-    if (id !== null) {
+    if (joinAfterKit) {
+      const mode = joinAfterKit
+      joinAfterKit = null
+      join(mode)
+    } else if (id !== null) {
+      game.prepare(weapons.kit)
+      socket.emit('kit', weapons.kit)
+      weapons.select(slot)
       paused = false
       lock()
       audioStart()
@@ -133,6 +151,9 @@ const weapons = loadout(
     sound('shot' + n, 0.65)
   },
 )
+document
+  .querySelectorAll('.armory')
+  .forEach((b) => (b.onclick = () => weapons.show()))
 on('#closeBtn', close)
 document.querySelectorAll('.done').forEach((el) => (el.onclick = close))
 dialog.oncancel = (e) => {
@@ -173,6 +194,12 @@ function busy(value) {
 function join(mode) {
   if (joining || id !== null) return
   if (!socket.connected) return toast('Serverə qoşulma gözlənilir.')
+  if (!weapons.confirmed) {
+    joinAfterKit = mode
+    weapons.show('DÖYÜŞƏ BAŞLA')
+    return
+  }
+  weapons.reset()
   const name =
     nick.value.trim() || 'Oyunçu' + Math.floor(100 + Math.random() * 900)
   localStorage.arxivName = nick.value.trim()
@@ -182,6 +209,7 @@ function join(mode) {
   sound('click')
   try {
     if (!game) game = engine()
+    game.prepare(weapons.kit)
     game.quality(settings.quality)
   } catch (e) {
     console.error(e)
@@ -194,7 +222,7 @@ function join(mode) {
     .timeout(6500)
     .emit(
       'join',
-      { name, mode, gun: weapons.slot, code: $('#code').value.trim() },
+      { name, mode, kit: weapons.kit, code: $('#code').value.trim() },
       (err, res) => {
         if (!joining) return
         busy(false)
@@ -260,28 +288,27 @@ window.addEventListener('blur', () => {
 })
 window.addEventListener('keydown', (e) => {
   const index = Number(e.key) - 1
-  if (dialog.open && !$('#weapons').hidden && isGun(index)) {
-    $('#cards').children[index]?.click()
+  const number = Number.isInteger(index) && index >= 0 && index < 4
+  if (dialog.open && !$('#weapons').hidden && number) {
+    weapons.review(index)
     return
   }
   if (id === null || paused) return
   if (e.ctrlKey || e.code.startsWith('Control')) e.preventDefault()
+  if (!e.repeat && e.code === 'KeyR') reloadTap = true
   if (!e.repeat && e.code === 'Space') jumpTap = true
   if (e.code === 'KeyB') {
     pause()
     weapons.show()
     return
   }
-  if (
-    (isGun(index) && index < 8) ||
-    ['KeyP', 'KeyV', 'KeyG', 'KeyQ'].includes(e.code)
-  ) {
+  const alias = { KeyP: 1, KeyV: 2, KeyG: 3 }[e.code]
+  if (number || alias !== undefined || e.code === 'KeyQ') {
     if (e.repeat) return
     const old = weapons.slot
     if (e.code === 'KeyQ') weapons.previous()
-    else if (isGun(index)) weapons.select(index)
-    else weapons.cycle(e.code.slice(-1))
-    if (old !== weapons.slot) aim.ads = aim.shoot = fireTap = false
+    else weapons.select(alias ?? index)
+    if (old !== weapons.slot) aim.ads = aim.shoot = reloadTap = fireTap = false
     return
   }
   if (['Tab', 'Space', 'KeyR'].includes(e.code)) e.preventDefault()
@@ -309,6 +336,15 @@ window.addEventListener('mousedown', (e) => {
   if (id === null || paused) return
   if (!document.pointerLockElement) lock()
   if (e.button === 0) {
+    if (
+      me?.gun === weapons.slot &&
+      !me.ammo &&
+      !me.reserve &&
+      isFirearm(guns[me.gun])
+    ) {
+      sound('click', 0.28)
+      return
+    }
     aim.shoot = true
     // Sample a tap at the instant it happened, not after the next mouse move.
     fireTap = {
@@ -329,17 +365,18 @@ window.addEventListener('mousedown', (e) => {
       }
       return
     }
-    aim.ads = weapons.slot === 1 ? !aim.ads : true
-    if (weapons.slot === 1) sound('click', 0.18)
+    aim.ads = !aim.ads
+    sound('click', 0.18)
   }
 })
 window.addEventListener('mouseup', (e) => {
   if (e.button === 0) aim.shoot = false
-  if (e.button === 2 && weapons.slot !== 1) aim.ads = false
 })
 window.addEventListener('contextmenu', (e) => {
   if (id !== null) e.preventDefault()
 })
+const previousStep = { x: 0, y: 0, z: 0 },
+  viewPlayer = {}
 const pressed = (key) => Number(keys.has(key))
 // Preserve simulation time across short stalls without replaying stale input
 // after a tab switch or sending an unbounded backlog to the server.
@@ -370,13 +407,10 @@ function sendInput() {
   if (fireTap && performance.now() - fireTap.at > 550) fireTap = false
   const ready = me.gun === weapons.slot && !me.swap
   const tap = ready && fireTap
-  const repeat =
-    (w.type === 'primary' && weapons.slot !== 1) ||
-    w.automatic ||
-    w.type === 'blade'
+  const repeat = isFirearm(w) || w.type === 'blade'
   const i = {
     seq: seq++,
-    gun: weapons.slot,
+    slot: weapons.active,
     life: me.life,
     f,
     r,
@@ -387,13 +421,17 @@ function sendInput() {
     alt: !!tap?.alt,
     crouch,
     sprint: aim.sprint,
-    reload: keys.has('KeyR'),
+    reload: ready && reloadTap,
     jump: jumpTap || keys.has('Space'),
   }
+  if (ready) reloadTap = false
   if (tap) fireTap = false
   jumpTap = false
   socket.emit('input', i)
   pending.push(i)
+  previousStep.x = me.x
+  previousStep.y = me.y
+  previousStep.z = me.z
   move(me, i)
 }
 const colors = ['#76c8ff', '#ff826e']
@@ -515,11 +553,14 @@ function updateHUD(s) {
   write('#ammo span', me.ammo)
   const w = guns[me.gun]
   write('#stance', me.crouch ? 'ÇÖMBƏLMƏ' : '')
-  write(
-    '#ammo small',
-    shortcut(me.gun) + '   ' + w.name + (isFirearm(w) ? ' · ' + w.mag : ''),
+  write('#ammo small', slotOf(me.gun) + 1 + '   ' + w.name)
+  write('#reserve', ' / ' + (isFirearm(w) ? me.reserve : w.mag))
+  const empty = isFirearm(w) && !me.ammo && !me.reserve
+  $('#ammo').classList.toggle('empty', empty)
+  $('#ammo').classList.toggle(
+    'low',
+    isFirearm(w) && me.ammo > 0 && me.ammo <= w.mag * 0.2,
   )
-  write('#reserve', isFirearm(w) ? ' / ∞' : ' / ' + w.mag)
   write(
     '#actionHint',
     w.type === 'blade'
@@ -529,8 +570,12 @@ function updateHUD(s) {
       : w.type === 'grenade'
         ? me.ammo
           ? 'Sol · Uzağa    Sağ · Yaxına'
-          : 'Ehtiyat bitdi · Q ilə dəyiş'
-        : '',
+          : 'Qumbara bitdi · Q ilə dəyiş'
+        : empty
+          ? 'Güllə bitdi · Silahı dəyiş'
+          : !me.reserve
+            ? 'Son daraq'
+            : '',
   )
   $('#ammo small').style.color = w.color
   const status = me.burn ? 'burn' : ''
@@ -562,10 +607,14 @@ socket.on('state', (s) => {
     movement(s.players, state?.players, p, aim.yaw)
   state = s
   if (p.life !== me?.life) {
+    previousStep.x = p.x
+    previousStep.y = p.y
+    previousStep.z = p.z
+    weapons.reset()
     aim.yaw = p.yaw
     aim.pitch = 0
     pending = []
-    jumpTap = fireTap = aim.shoot = aim.ads = false
+    reloadTap = jumpTap = fireTap = aim.shoot = aim.ads = false
   }
   if (!p.hp || p.gun !== me?.gun || p.life !== me?.life) cancelSounds()
   if (me && me.gun !== p.gun && !paused && me.life === p.life) {
@@ -593,8 +642,16 @@ let last = performance.now()
 function render(now) {
   const dt = Math.min(0.1, (now - last) / 1000)
   last = now
-  if (me && !paused)
-    game.draw(dt, state.players, me, aim, state.flying, weapons.slot)
+  if (me && !paused) {
+    const t = clamp((performance.now() - inputAt) / (STEP * 1000), 0, 1)
+    Object.assign(viewPlayer, me)
+    if (me.hp && !state.next) {
+      viewPlayer.x = previousStep.x + (me.x - previousStep.x) * t
+      viewPlayer.y = previousStep.y + (me.y - previousStep.y) * t
+      viewPlayer.z = previousStep.z + (me.z - previousStep.z) * t
+    }
+    game.draw(dt, state.players, viewPlayer, aim, state.flying, weapons.slot)
+  }
   requestAnimationFrame(render)
 }
 requestAnimationFrame(render)

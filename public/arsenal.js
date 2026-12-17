@@ -21,7 +21,7 @@ export const guns = [
     name: 'AWP',
     kind: 'Snayper',
     effect: 'Uzaq nişan',
-    info: 'Sağ kliklə optikanı aç və bağla. Hər sol klik bir atəşdir. Gövdəyə bir vuruş kifayətdir.',
+    info: 'Sağ kliklə optikanı aç və bağla. Sol düyməni saxlasan, sürgü hərəkətini bitirən kimi yenidən atəş açılır. Gövdəyə bir vuruş kifayətdir.',
     color: '#aaca6e',
     damage: 105,
     head: 150,
@@ -119,12 +119,12 @@ export const guns = [
 ]
 export const isGun = (n) => Number.isInteger(n) && n >= 0 && n < guns.length
 
-// Hotkeys remember the last selection in each category.
+// Slot order is shared by the editor, keyboard controls and match server.
 export const categories = [
-  { title: 'Əsas', key: '1–8', type: 'primary' },
-  { title: 'Tapançalar', key: 'P', type: 'pistol' },
-  { title: 'Yaxın döyüş', key: 'V', type: 'blade' },
-  { title: 'Qumbaralar', key: 'G', type: 'grenade' },
+  { title: 'Əsas silah', type: 'primary' },
+  { title: 'Tapança', type: 'pistol' },
+  { title: 'Yaxın döyüş', type: 'blade' },
+  { title: 'Qumbara', type: 'grenade' },
 ]
 for (const w of guns) w.type = 'primary'
 const pistols = [
@@ -168,7 +168,7 @@ const pistols = [
   },
   {
     name: 'Vektor',
-    effect: 'Avtomatik atəş',
+    effect: 'Sürətli atəş',
     color: '#fe7286',
     damage: 16,
     head: 30,
@@ -176,7 +176,6 @@ const pistols = [
     interval: 0.08,
     load: 1.4,
     speed: 1.13,
-    automatic: true,
     info: 'Sol düyməni basılı saxla. Yaxın məsafədə sürətli atəş açır.',
   },
   {
@@ -203,7 +202,7 @@ const pistols = [
     load: 1.48,
     speed: 1.02,
     fov: 25,
-    info: 'Dəqiq atəş üçün güclü optika. Sağ düyməni basılı saxla.',
+    info: 'Dəqiq atəş üçün güclü optika. Sağ kliklə optikanı aç və bağla.',
   },
 ]
 for (const p of pistols)
@@ -342,9 +341,20 @@ for (const g of grenades)
 export function isFirearm(w) {
   return w.type === 'primary' || w.type === 'pistol'
 }
-export function shortcut(index) {
-  const w = guns[index]
-  return w.type === 'primary'
-    ? String(index + 1)
-    : categories.find((c) => c.type === w.type).key
+
+export const defaultKit = categories.map((c) =>
+  guns.findIndex((w) => w.type === c.type),
+)
+export function slotOf(index) {
+  return categories.findIndex((c) => c.type === guns[index]?.type)
+}
+export function validKit(kit) {
+  return (
+    Array.isArray(kit) &&
+    kit.length === categories.length &&
+    categories.every((c, i) => isGun(kit[i]) && guns[kit[i]].type === c.type)
+  )
+}
+export function spareRounds(w) {
+  return w.type === 'primary' ? 3 * w.mag : w.type === 'pistol' ? 2 * w.mag : 0
 }

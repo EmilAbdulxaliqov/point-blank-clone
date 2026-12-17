@@ -3,6 +3,10 @@ import {
   guns,
   isGun,
   isFirearm,
+  validKit,
+  spareRounds,
+  slotOf,
+  categories,
   SLOW_DURATION,
   THROW_COUNT,
   GRENADE_COUNT,
@@ -15,6 +19,7 @@ import {
   eyeHeight,
   ground,
   clear,
+  clamp,
   move,
   dir,
   trace,
@@ -104,6 +109,56 @@ function visible(p, q) {
     ) >= d
   )
 }
+// Search the last place a rival was seen. Otherwise patrol a lane or the bridge.
+function waypoint(p, t) {
+  if (
+    p.search &&
+    p.search.until > t &&
+    Math.hypot(p.x - p.search.x, p.z - p.search.z) > 1
+  )
+    return p.search
+  p.search = null
+  const s = p.team ? -1 : 1
+  if (
+    !p.patrol ||
+    Math.hypot(p.x - p.patrol.x, p.z - p.patrol.z) < 1.2 ||
+    t >= p.patrol.until
+  ) {
+    const side = p.lane
+    // A checkpoint on the upper level forces the route to include the side stairs.
+    const route =
+      Math.abs(side) === 13
+        ? [
+            [side, 9, 3],
+            [Math.sign(side) * 7, 0, BRIDGE],
+            [-Math.sign(side) * 7, 0, BRIDGE],
+            [-side, -9, 3],
+            [0, -12, 1],
+          ]
+        : [
+            [side, 9, 0],
+            [side || p.flank * 2, 4, 0],
+            [side || p.flank * 2, -4, 0],
+            [side, -9, 0],
+            [0, -14, 1.7],
+          ]
+    const [x, z, y] = route[p.stage]
+    p.patrol = { x, z: z * s, y, until: t + 8 }
+    p.stage += p.direction
+    if (p.stage === route.length || p.stage < 0) {
+      p.direction *= -1
+      p.stage += 2 * p.direction
+    }
+  }
+  return p.patrol
+}
+function canSpot(p, q) {
+  const dx = p.x - q.x,
+    dz = p.z - q.z,
+    d = Math.hypot(dx, dz)
+  const inView = dx * Math.sin(p.yaw) + dz * Math.cos(p.yaw) > d * 0.23
+  return d < 29 && (inView || d < 2.2 || q === p.enemy) && visible(p, q)
+}
 export function valid(i) {
   return (
     i &&
@@ -148,6 +203,7 @@ export class Match {
   }
   spawn(p) {
     const s = p.team ? -1 : 1
+    const gun = p.bot ? 0 : (p.kit?.[0] ?? p.gun)
     Object.assign(p, {
       x: [1.05 * s, -5, 5, 12.9][p.id >> 1],
       z: 19.8 * s,
@@ -159,8 +215,9 @@ export class Match {
       yaw: p.team ? Math.PI : 0,
       pitch: 0,
       hp: 100,
-      gun: p.bot ? 0 : p.gun,
-      ammo: guns[p.bot ? 0 : p.gun].mag,
+      gun,
+      ammo: guns[gun].mag,
+      reserves: guns.map(spareRounds),
       magazines: guns.map((g) => g.mag),
       chill: 0,
       burn: 0,
@@ -168,12 +225,20 @@ export class Match {
       swap: 0,
       load: 0,
       fire: 0,
+      cooldowns: categories.map(() => 0),
       shield: this.elapsed + 1.6,
       back: 0,
       ack: -1,
       inputs: [],
       path: [],
       think: 0,
+      lane: [0, -6, 6, 13][p.id >> 1] * (Math.random() < 0.5 ? -1 : 1),
+      stage: 0,
+      direction: 1,
+      flank: Math.random() < 0.5 ? -1 : 1,
+      patrol: null,
+      search: null,
+      pace: 0.76 + Math.random() * 0.19,
       strafeUntil: 0,
       burstLeft: 0,
       enemy: null,
@@ -183,7 +248,7 @@ export class Match {
   discardProjectiles(p) {
     this.flying = this.flying.filter((o) => o.owner !== p.id)
   }
-  join(name, gun = 0) {
+  join(name, gun = 0, kit = null) {
     const balance = this.players.reduce(
       (d, p) => d + (p.bot ? 0 : p.team ? -1 : 1),
       0,
@@ -194,6 +259,7 @@ export class Match {
     Object.assign(p, {
       bot: false,
       name,
+      kit: validKit(kit) ? [...kit] : null,
       gun: isGun(gun) ? gun : 0,
       kills: 0,
       deaths: 0,
@@ -203,16 +269,24 @@ export class Match {
   }
   leave(p) {
     this.discardProjectiles(p)
+    p.kit = null
     p.bot = true
     p.name = callsigns[p.id]
     p.kills = p.deaths = 0
     this.spawn(p)
+  }
+  configure(p, kit) {
+    if (p.bot || !validKit(kit)) return false
+    p.kit = [...kit]
+    return true
   }
   input(p, i) {
     if (
       !this.next &&
       p.hp > 0 &&
       valid(i) &&
+      (!p.kit ||
+        (Number.isInteger(i.slot) && i.slot >= 0 && i.slot < p.kit.length)) &&
       i.life === p.life &&
       i.seq > (p.inputs.at(-1)?.seq ?? p.ack) &&
       p.inputs.length < 10
@@ -230,23 +304,16 @@ export class Match {
             Math.hypot(p.x - a.x, p.z - a.z) - Math.hypot(p.x - b.x, p.z - b.z),
         )
       const old = p.enemy
-      p.enemy = enemies.find(
-        (q) => Math.hypot(q.x - p.x, q.z - p.z) < 29 && visible(p, q),
-      )
+      p.enemy = enemies.find((q) => canSpot(p, q))
       if (!p.enemy) {
-        if (!p.path.length || t > p.repath) {
-          const goal =
-            Math.abs(p.z) > 14
-              ? {
-                  x: [0, -7, 7, 13][p.id >> 1],
-                  z: Math.sign(p.z) * 8,
-                  y: p.id >= 6 ? 3 : 0,
-                }
-              : enemies[(p.id >> 1) % enemies.length] || { x: 0, y: 0, z: 5 }
+        if (old || !p.path.length || t > p.repath) {
+          const goal = waypoint(p, t)
           p.path = route(p, goal)
-          p.repath = t + 1.6
+          p.repath = t + 1.4 + Math.random() * 0.5
         }
       } else {
+        const target = p.enemy
+        p.search = { x: target.x, z: target.z, y: target.y, until: t + 2.4 }
         if (old !== p.enemy) {
           p.fire = Math.max(p.fire, t + 0.32 + Math.random() * 0.26)
           p.strafeUntil = 0
@@ -278,28 +345,45 @@ export class Match {
     const x = p.x - goal.x,
       z = p.z - goal.z,
       d = Math.hypot(x, z)
-    const yaw = Math.atan2(x, z) + (q ? p.error : 0)
-    let f = 0.82,
+    const desired = Math.atan2(x, z) + (q ? p.error : 0)
+    const turn = Math.atan2(
+      Math.sin(desired - p.yaw),
+      Math.cos(desired - p.yaw),
+    )
+    const yaw = p.yaw + clamp(turn, -0.11, 0.11)
+    const melee = guns[p.gun].type === 'blade'
+    const pitch = q
+      ? Math.atan2(q.y + eyeHeight(q) - p.y - eyeHeight(p) - 0.36, d) + p.lift
+      : 0
+    const travel = p.path[0]
+    let f = 0,
       r = 0
-    if (q) {
-      f = 0
+    if (!q || (d > (melee ? 1.45 : 11) && travel)) {
+      const next = travel || goal
+      const angle = Math.atan2(p.x - next.x, p.z - next.z) - yaw
+      const speed = q && !melee ? 0.65 : p.pace
+      f = speed * Math.cos(angle)
+      r = -speed * Math.sin(angle)
+    } else if (q) {
       r = p.strafe
-      // Follow the next navigable tile even when aiming across low cover.
-      const next = p.path[0]
-      if (d > 11 && next) {
-        const delta = Math.atan2(p.x - next.x, p.z - next.z) - yaw
-        f = 0.65 * Math.cos(delta)
-        r = -0.65 * Math.sin(delta)
-      }
+      if (p.load) f = -0.46
     }
+    // Recheck cover on the firing tick, even between decisions.
+    const shoot =
+      !!q &&
+      !!q.hp &&
+      Math.abs(turn) < 0.13 &&
+      Math.abs(pitch - p.pitch) < 0.1 &&
+      (!melee || d < guns[p.gun].reach) &&
+      p.fire <= t + 0.0001 &&
+      !p.load &&
+      visible(p, q)
     return {
       yaw,
-      pitch: q
-        ? Math.atan2(q.y + eyeHeight(q) - p.y - eyeHeight(p) - 0.36, d) + p.lift
-        : 0,
+      pitch: p.pitch + clamp(pitch - p.pitch, -0.065, 0.065),
       f,
       r,
-      shoot: !!q && q.hp > 0,
+      shoot,
     }
   }
   hurt(p, q, damage, e) {
@@ -307,6 +391,10 @@ export class Match {
     e.damage = Math.min(q.hp, damage)
     q.hp -= e.damage
     e.hit = q.id
+    if (q.bot && !q.enemy) {
+      q.search = { x: p.x, y: p.y, z: p.z, until: this.elapsed + 2.2 }
+      q.repath = 0
+    }
     if (!q.hp) {
       q.back = this.elapsed + 3
       q.deaths++
@@ -327,7 +415,7 @@ export class Match {
   shoot(p, ads = false) {
     const t = this.elapsed,
       w = guns[p.gun]
-    if (!isFirearm(w)) return
+    if (!isFirearm(w) || !p.ammo) return
     if (p.bot) {
       if (!p.burstLeft) p.burstLeft = 2 + Math.floor(Math.random() * 4)
       p.fire =
@@ -422,7 +510,9 @@ export class Match {
     }
   }
   equip(p, n) {
-    if (!isGun(n) || p.gun === n || p.swap > 0) return
+    if (!isGun(n) || p.gun === n || p.swap > 0 || (p.kit && !p.kit.includes(n)))
+      return
+    p.cooldowns[slotOf(p.gun)] = p.fire
     p.magazines[p.gun] = p.ammo
     p.gun = n
     p.ammo =
@@ -433,8 +523,8 @@ export class Match {
           : p.magazines[n]
     p.load = 0
     p.swap = 0.32
-    // A swap cannot skip the previous weapon's cooldown.
-    p.fire = Math.max(p.fire, this.elapsed + p.swap)
+    // Switching back cannot skip a bolt cycle. Other slots can fire as soon as drawn.
+    p.fire = Math.max(p.cooldowns[slotOf(n)], this.elapsed + p.swap)
   }
   tick() {
     this.elapsed += STEP
@@ -454,7 +544,9 @@ export class Match {
       if (this.scores[p.team] >= LIMIT) break
       if (!p.hp) continue
       if (p.load && t >= p.load) {
-        p.ammo = guns[p.gun].mag
+        const added = Math.min(guns[p.gun].mag - p.ammo, p.reserves[p.gun])
+        p.ammo += added
+        p.reserves[p.gun] -= added
         p.load = 0
       }
       const i = p.bot ? this.bot(p) : p.inputs.shift()
@@ -464,7 +556,10 @@ export class Match {
       }
       if (!p.bot) {
         p.ack = i.seq
-        this.equip(p, i.gun)
+        this.equip(p, p.kit ? p.kit[i.slot] : i.gun)
+      } else if (!p.ammo && !p.reserves[p.gun]) {
+        // Bots follow the same limits, falling back to their pistol and then blade.
+        this.equip(p, p.gun === 0 ? 8 : 14)
       }
       p.yaw = i.yaw
       p.pitch = i.pitch
@@ -478,7 +573,13 @@ export class Match {
           if (i.shoot || i.alt) launch(this, p, i.alt)
         } else if (i.shoot && p.ammo) this.shoot(p, i.ads)
       }
-      if (isFirearm(w) && (i.reload || !p.ammo) && p.ammo < w.mag && !p.load)
+      if (
+        isFirearm(w) &&
+        p.reserves[p.gun] > 0 &&
+        (i.reload || !p.ammo) &&
+        p.ammo < w.mag &&
+        !p.load
+      )
         p.load = t + w.load
       if (this.scores[p.team] >= LIMIT) break
     }
@@ -489,6 +590,16 @@ export class Match {
     const players = this.players.map(
       ({
         magazines,
+        reserves,
+        cooldowns,
+        kit,
+        lane,
+        stage,
+        direction,
+        flank,
+        patrol,
+        search,
+        pace,
         burner,
         burnGun,
         burstLeft,
@@ -510,6 +621,7 @@ export class Match {
         ...p
       }) => ({
         ...p,
+        reserve: reserves[p.gun],
         ready: Math.max(0, fire - t),
         load: Math.max(0, load - t),
         shield: shield > t,

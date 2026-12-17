@@ -86,17 +86,20 @@ export function engine() {
     models = []
   let gun,
     slot = -1
-  // Prepare the next view model during spare frame time, never in one large batch.
-  if (window.requestIdleCallback) {
-    let next = 0
+  // Only warm models that are actually in the selected kit.
+  let idleHandle
+  function prepare(kit) {
+    if (!window.requestIdleCallback) return
+    if (idleHandle) window.cancelIdleCallback(idleHandle)
+    const missing = kit.filter((n) => !models[n])
     function warm(deadline) {
       if (deadline.timeRemaining() > 5) {
-        models[next] ??= rifle(true, next)
-        next++
+        const index = missing.shift()
+        models[index] ??= rifle(true, index)
       }
-      if (next < guns.length) window.requestIdleCallback(warm)
+      if (missing.length) idleHandle = window.requestIdleCallback(warm)
     }
-    window.requestIdleCallback(warm)
+    if (missing.length) idleHandle = window.requestIdleCallback(warm)
   }
   const scope = document.querySelector('#scope')
   const perf = document.querySelector('#fps')
@@ -151,8 +154,34 @@ export function engine() {
   )
   shadow.rotation.x = -Math.PI / 2
   shadow.position.y = 0.014
+  // Combine the identical moving parts of all eight rigs. Keep the original
+  // joints for posing, then upload only the visible actors' transforms.
+  const batches = new Map()
+  function batch(group, key, actor) {
+    group.children.forEach((mesh, i) => {
+      if (!mesh.isMesh) return
+      const name = key + '/' + i
+      let draw = batches.get(name)
+      if (!draw) {
+        draw = new T.InstancedMesh(mesh.geometry, mesh.material, 16)
+        draw.instanceMatrix.setUsage(T.DynamicDrawUsage)
+        draw.frustumCulled = false
+        batches.set(name, draw)
+        scene.add(draw)
+      }
+      mesh.visible = false
+      actor.parts.push({ mesh, draw })
+    })
+  }
   for (let id = 0; id < 8; id++) {
     const a = operator(id % 2, third[0])
+    a.parts = []
+    batch(a.torso, 'torso' + (id % 2), a)
+    for (const leg of a.legs) {
+      batch(leg, 'thigh' + (id % 2), a)
+      batch(leg.knee, 'shin', a)
+      batch(leg.foot, 'foot', a)
+    }
     a.flame = flame.clone()
     a.slot = 0
     a.root.add(shadow.clone(), a.flame)
@@ -178,7 +207,7 @@ export function engine() {
   function resize() {
     const ratio =
       quality ||
-      scale * Math.min(1, Math.sqrt(1800000 / (innerWidth * innerHeight)))
+      scale * Math.min(1, Math.sqrt(1350000 / (innerWidth * innerHeight)))
     renderer.setSize(
       Math.round(innerWidth * ratio),
       Math.round(innerHeight * ratio),
@@ -404,18 +433,19 @@ export function engine() {
     }
     lastFrame = now
     frames++
-    if (now - start < 1000) return
+    if (frames < 3 || now - start < (!quality && scale === 1 ? 550 : 1000))
+      return
     const fps = Math.round((1000 * (frames - 1)) / (now - start))
     perf.textContent = fps + ' FPS'
     if (!quality) {
-      fast = fps > 56 ? fast + 1 : 0
+      fast = fps >= 58 ? fast + 1 : 0
       const next =
-        fps < 36
-          ? Math.max(0.5, scale - (fps < 18 ? 0.25 : 0.12))
+        fps < 48
+          ? Math.max(0.46, scale * Math.max(0.5, Math.sqrt(fps / 56)))
           : fast >= 5
             ? Math.min(1, scale + 0.05)
             : scale
-      if (next !== scale) {
+      if (Math.abs(next - scale) > 0.025) {
         scale = next
         fast = 0
         resize()
@@ -424,6 +454,9 @@ export function engine() {
     frames = 0
     start = now
   }
+  const clip = new T.Matrix4(),
+    frustum = new T.Frustum(),
+    bounds = new T.Sphere(new T.Vector3(), 1.6)
   let handYaw = 0,
     handPitch = 0
   function draw(dt, ps, me, aim, items = [], requested = me.gun) {
@@ -450,9 +483,9 @@ export function engine() {
     // Keep the optical centre and projection fixed throughout the bolt cycle.
     const scoped = slot === 1 && me.gun === 1 && aim.ads && !!me.hp && !me.swap
     if (slot === 1) zoom = scoped ? 1 : 0
-    else
-      zoom += ((aim.ads && !me.load && !me.swap && me.hp ? 1 : 0) - zoom) * lerp
-    if (aim.walk) stride += dt * (aim.sprint ? 15 : 10)
+    else zoom += ((aim.ads && !me.swap && me.hp ? 1 : 0) - zoom) * lerp
+    if (aim.walk)
+      stride += dt * (me.crouch ? 6 : aim.sprint ? 14 : 10) * w.speed
     duck += ((me.crouch ? 1 : 0) - duck) * (1 - Math.exp(-dt * 26))
     const height = scoped
       ? eyeHeight(me)
@@ -460,14 +493,21 @@ export function engine() {
     eyePosition.set(me.x, me.y + (me.hp ? height : 0.56), me.z)
     const snap =
       life !== me.life || camera.position.distanceToSquared(eyePosition) > 2
-    camera.position.lerp(eyePosition, snap ? 1 : 1 - Math.exp(-dt * 50))
+    camera.position.lerp(eyePosition, snap ? 1 : 1 - Math.exp(-dt * 95))
     life = me.life
     camera.rotation.set(aim.pitch, aim.yaw, 0)
-    camera.fov = 73 - (73 - (w.fov ?? 73)) * zoom
+    const fov = 73 - (73 - (w.fov ?? 73)) * zoom
+    if (camera.fov !== fov) {
+      camera.fov = fov
+      camera.updateProjectionMatrix()
+    }
     scope.hidden = !scoped
     if (scoped) scope.classList.toggle('cycling', me.ready > 0 || me.load > 0)
-    camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
+    frustum.setFromProjectionMatrix(
+      clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    )
+    for (const draw of batches.values()) draw.count = 0
     for (const p of ps) {
       const a = actors[p.id],
         r = a.root
@@ -486,28 +526,57 @@ export function engine() {
       a.flame.visible = p.burn > 0
       vec.set(p.x, p.y, p.z)
       const dist = r.position.distanceTo(vec)
+      const dx = vec.x - r.position.x,
+        dz = vec.z - r.position.z
+      const distance = dist > 2 ? 0 : Math.hypot(dx, dz) * lerp
       r.position.lerp(vec, dist > 2 ? 1 : lerp)
       const turn = p.yaw - r.rotation.y
       r.rotation.y +=
         Math.atan2(Math.sin(turn), Math.cos(turn)) * (dist > 2 ? 1 : lerp)
       a.duck += ((p.crouch ? 1 : 0) - a.duck) * lerp
-      a.torso.position.y = -DUCK * a.duck
+      // Drive the gait from horizontal travel, including strafing and backing up.
+      const sin = Math.sin(r.rotation.y),
+        cos = Math.cos(r.rotation.y)
+      const motion =
+        dist > 2 || Math.abs(p.vy) > 1 ? 0 : lerp / Math.max(0.001, dt)
+      a.forward =
+        (a.forward || 0) * (1 - lerp) +
+        lerp * T.MathUtils.clamp(((-dx * sin - dz * cos) * motion) / 4, -1, 1)
+      a.side =
+        (a.side || 0) * (1 - lerp) +
+        lerp * T.MathUtils.clamp(((dx * cos - dz * sin) * motion) / 4, -1, 1)
+      a.phase = (a.phase || 0) + distance * 2.35
+      const pace = Math.min(1, Math.hypot(a.forward, a.side))
+      const bounce = 0.026 * pace * Math.sin(2 * a.phase)
+      a.torso.position.y = -DUCK * a.duck + bounce
+      a.torso.rotation.z = -0.022 * a.side
       a.weapon.position.y = 1.32 + a.torso.position.y
       a.flame.position.y = 1 + a.torso.position.y
       a.swing = Math.max(0, (a.swing || 0) - dt * 3)
       a.weapon.rotation.x +=
         (p.pitch - 1.5 * Math.sin(a.swing * Math.PI) - a.weapon.rotation.x) *
         lerp
-      a.phase = (a.phase || 0) + Math.min(dist * lerp, 0.3) * 3.75
       const bend = Math.acos(1 - (DUCK * a.duck) / 0.733)
-      const step =
-        Math.min(0.56, dist * 2.4) * Math.sin(a.phase) * (1 - 0.8 * a.duck)
       for (const leg of a.legs) {
+        const sign = leg === a.legs[0] ? 1 : -1
+        const phase = Math.sin(a.phase) * sign * (1 - 0.8 * a.duck)
+        const lift = Math.max(0, Math.cos(a.phase) * sign) * pace * (1 - a.duck)
         leg.position.y = 0.83 + a.torso.position.y
-        leg.rotation.x = bend + (leg === a.legs[0] ? step : -step)
-        leg.knee.rotation.x = -2 * bend
-        leg.foot.rotation.x = bend
+        leg.rotation.x = bend + 0.49 * phase * a.forward + 0.23 * lift
+        leg.rotation.z = 0.31 * phase * a.side
+        leg.knee.rotation.x = -2 * bend - 0.58 * lift
+        leg.foot.rotation.x = bend + 0.17 * lift
       }
+      bounds.center.copy(r.position)
+      bounds.center.y += 0.9
+      if (!frustum.intersectsSphere(bounds)) {
+        r.visible = false
+        a.label.hidden = true
+        continue
+      }
+      r.updateMatrixWorld()
+      for (const { mesh, draw } of a.parts)
+        draw.setMatrixAt(draw.count++, mesh.matrixWorld)
       if (p.team !== me.team) a.label.hidden = true
       if (refresh && p.team === me.team) {
         a.label.hidden = true
@@ -529,6 +598,8 @@ export function engine() {
         }
       }
     }
+    for (const draw of batches.values())
+      if (draw.count) draw.instanceMatrix.needsUpdate = true
     for (const r of rays)
       if (r.line.visible) {
         r.line.material.opacity = Math.min(1, r.time * 10)
@@ -625,10 +696,11 @@ export function engine() {
   return {
     draw,
     fire,
+    prepare,
     canvas: renderer.domElement,
     quality(value) {
       quality = value
-      scale = 1
+      if (quality) scale = 1
       lastFrame = 0
       life = -1
       resize()

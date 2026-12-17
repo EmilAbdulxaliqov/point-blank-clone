@@ -21,22 +21,41 @@ Hər iki komanda zalın əks uclarındakı yuxarı bazalarda oyuna başlayır. D
 
 ## 24 silah və döyüş vasitəsi
 
-Giriş ekranında **Silah seç** düyməsini sıx. Döyüşdə **B** ilə menyunu açıb silahı təsdiqlə və ya **1–8** düymələri ilə birbaşa dəyiş. Menyu açıq olanda döyüş davam edir. Silahlar ayrıca daraq saxlayır. Silah dəyişikliyi yarımçıq doldurmanı dayandırır. Atışlar arasındakı gözləmə vaxtı silahı dəyişəndə də qüvvədə qalır.
+### Döyüşdən əvvəl
 
-| Düymə | Silah | Gövdəyə zərər | Daraq | Üstünlük |
-| --- | --- | --- | --- | --- |
-| 1 | KAR-30 | 34 | 30 | Başdan bir vuruşla 100 zərər |
-| 2 | AWP | 105 | 5 | Uzaq məsafə üçün optik nişangah |
-| 3 | Şaxta | 24 | 18 | 1 saniyə ərzində hərəkət sürəti 15% azalır. Təkrar vuruş müddəti yeniləyir |
-| 4 | Qasırğa | 18 | 36 | 15% sürətli hərəkət və yüksək atəş tempi |
-| 5 | Tufan | 16 × 8 | 7 | Yaxın məsafədə güclü atəş, sağ kliklə daha az səpələnmə |
-| 6 | Köz | 30 | 20 | Yanma 2 saniyədə əlavə 20 zərər verir |
-| 7 | Nəbz | 25 | 22 | Hər uğurlu vuruş 9 can bərpa edir |
-| 8 | İldırım | 43 | 12 | 5 metr daxilindəki ikinci rəqibə 22 zərər ötürür |
+**Silah dəsti** düyməsinə bas. İlk dəfə birbaşa **Döyüşə başla** seçsən də əvvəlcə dəst menyusu açılacaq. Hər bölmədə istədiyin silahı seç. Dörd seçimi birlikdə təsdiqlə. Brauzer son dəstini yadda saxlayır.
+
+| Düymə | Dəstdəki silah |
+| --- | --- |
+| **1** | Əsas silah |
+| **2** | Tapança |
+| **3** | Bıçaq və ya başqa yaxın döyüş silahı |
+| **4** | Qumbara |
+
+Döyüşdə **B** ilə dəsti dəyiş, **Q** ilə əvvəlki silaha qayıt. Ekranın aşağı hissəsində dəstini və seçdiyin silahı görəcəksən. Menyu açıq olanda döyüş davam edir. Dəyişiklikləri saxlamadan bağlasan, əvvəlki dəstin qalır.
+
+### Güllə ehtiyatı
+
+Sağ aşağıdakı **30 / 90** o deməkdir ki, daraqda 30, ehtiyatda 90 güllən var. Əsas silahlar bir dolu daraq və üç əlavə daraqlıq güllə ilə, tapançalar isə bir dolu daraq və iki əlavə daraqlıq güllə ilə başlayır. Məsələn, AWP **5 / 15**, Titan .44 **6 / 12** ilə başlayır.
+
+**R** ilə darağı doldurursan. Ehtiyatdan yalnız çatışmayan güllələr çıxılır. Daraq boşalanda ehtiyat varsa, avtomatik doldurulur. Güllən qurtaranda başqa silaha keç. Hər silahın darağı və ehtiyatı ayrıca saxlanır. Silahı dəstdən çıxarıb yenidən seçəndə güllə sayı artmır. Bazada yenidən doğulanda ehtiyatın bərpa olunur.
+
+Silah dəyişəndə yarımçıq doldurma dayanır. AWP ilə atəşdən sonra tapançanı çəkən kimi istifadə edə bilərsən. Yenidən AWP-yə qayıtmaq sürgünün hərəkətini tezləşdirmir.
+
+| Əsas silah | Gövdəyə zərər | Daraq | Üstünlük |
+| --- | --- | --- | --- |
+| KAR-30 | 34 | 30 | Başdan bir vuruşla 100 zərər |
+| AWP | 105 | 5 | Uzaq məsafə üçün optik nişangah |
+| Şaxta | 24 | 18 | 1 saniyə ərzində hərəkət sürəti 15% azalır. Təkrar vuruş müddəti yeniləyir |
+| Qasırğa | 18 | 36 | 15% sürətli hərəkət və yüksək atəş tempi |
+| Tufan | 16 × 8 | 7 | Yaxın məsafədə güclü atəş, sağ kliklə daha az səpələnmə |
+| Köz | 30 | 20 | Yanma 2 saniyədə əlavə 20 zərər verir |
+| Nəbz | 25 | 22 | Hər uğurlu vuruş 9 can bərpa edir |
+| İldırım | 43 | 12 | 5 metr daxilindəki ikinci rəqibə 22 zərər ötürür |
 
 ### Tapançalar, bıçaqlar və qumbaralar
 
-**P**, **V** və **G** ilə həmin qrupda son seçdiyin silaha keçirsən. Eyni düyməni təkrar basanda növbəti silahı çəkirsən. **Q** ilə əvvəlki silaha qayıdırsan.
+Əlavə qısayol kimi **P**, **V** və **G** də müvafiq olaraq dəstdəki tapançanı, bıçağı və qumbaranı seçir.
 
 | Tapança | Gövdəyə zərər | Daraq | Xüsusiyyəti |
 | --- | --- | --- | --- |
@@ -55,9 +74,9 @@ Hər dəfə bazada oyuna qayıdanda **5 bıçaq atışı və 3 qumbara** alırsa
 
 ### Nişan alma və səs
 
-AWP ilə sağ klik optikanı açır, növbəti sağ klik bağlayır. Hər sol klik bir atəş açır. Sürgü hərəkət edəndə və daraq dəyişəndə optikanın mərkəzi sabit qalır. Mərkəzdəki sarı nöqtə silahın hələ atəşə hazır olmadığını göstərir. Digər odlu silahlarda nişan almaq üçün sağ düyməni basılı saxla.
+Bütün odlu silahlarda **sağ klik** nişangahı açır, ikinci sağ klik bağlayır. **Sol düyməni basılı saxlayanda** silah öz atəş tempinə uyğun fasiləsiz atır. AWP növbəti atəşi sürgü hərəkətini bitirəndə açır. Optikanın mərkəzi sabit qalır. Sarı nöqtə silahın hələ atəşə hazır olmadığını göstərir.
 
-Silah seçimi menyusunda **Səsi dinlə** düyməsini sıxaraq silahları müqayisə edə bilərsən. Atəş və zərbə səsləri brauzerdə sintez olunur. Bıçaq, partlayış, parça və metal səsləri üçün yerli səs yazılarından da istifadə olunur. Çömbələrək yeriyəndə addımların daha zəif eşidilir. Qulaqlıqla atəşin istiqamətini eşitmək olur. Güllənin ağaca, metala, daşa və şüşəyə dəyməsi fərqli səslənir. Nişangahın yanında görünən rəqəm rəqibin itirdiyi canı göstərir.
+Silah dəsti menyusunda **Səsi dinlə** düyməsini sıxaraq silahları müqayisə edə bilərsən. Atəş və zərbə səsləri brauzerdə sintez olunur. Bıçaq, partlayış, parça və metal səsləri üçün yerli səs yazılarından da istifadə olunur. Çömbələrək yeriyəndə addımların daha zəif eşidilir. Qulaqlıqla atəşin istiqamətini eşitmək olur. Güllənin ağaca, metala, daşa və şüşəyə dəyməsi fərqli səslənir. Nişangahın yanında görünən rəqəm rəqibin itirdiyi canı göstərir.
 
 ## Performans
 
@@ -92,10 +111,10 @@ Otaqlar bir Node.js prosesinin yaddaşında saxlanır. Bir instansiya işlət. P
 | Shift | Qaçış |
 | Space | Tullanma |
 | Ctrl və ya C | Basılı saxlayanda çömbəlmək |
-| Sol klik | Atəş |
-| Sağ klik | Nişan alma |
-| B | Silah seçimi |
-| 1–8 | Əsas silahı seçmək |
+| Sol klik | Atəş, basılı saxlayanda davamlı atəş |
+| Sağ klik | Nişangahı açmaq və bağlamaq |
+| B | Dəsti yığmaq və dəyişmək |
+| 1 / 2 / 3 / 4 | Əsas silah / tapança / bıçaq / qumbara |
 | P / V / G | Tapança / yaxın döyüş silahı / qumbara |
 | Q | Əvvəlki silah |
 | R | Darağı dəyişmək |

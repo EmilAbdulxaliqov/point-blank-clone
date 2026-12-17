@@ -213,17 +213,16 @@ export function mixer() {
   const buffers = new Map(),
     voices = new Set(),
     mechanics = new Set()
-  // Warm one sample per idle interval, even before a gesture unlocks audio.
+  // Synthesis is CPU intensive. Transfer completed buffers off the worker thread.
   const samples = new Map()
-  const idle =
-    window.requestIdleCallback?.bind(window) || ((fn) => setTimeout(fn, 35))
-  let next = 0
-  function warm() {
-    const name = 'shot' + next++
-    if (!buffers.has(name)) samples.set(name, synth(name))
-    if (next < guns.length) idle(warm)
+  if (window.Worker) {
+    const worker = new Worker(new URL('./synth-worker.js', import.meta.url), {
+      type: 'module',
+    })
+    worker.onmessage = ({ data: { name, pcm } }) => {
+      if (!buffers.has(name)) samples.set(name, pcm)
+    }
   }
-  idle(warm)
   function setVolume(n) {
     volume = n / 100
     if (master) master.gain.setTargetAtTime(volume, context.currentTime, 0.008)
