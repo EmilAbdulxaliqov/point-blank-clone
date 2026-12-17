@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: arxiv-fps
+    runtime: docker
+    plan: free
+    healthCheckPath: /

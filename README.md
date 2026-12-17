@@ -1,0 +1,60 @@
+# ARXİV · Səngər FPS
+
+Azərbaycan dilində brauzer üçün 4-ə 4 komanda oyunu. Orijinal **Mərkəzi Kitabxana** xəritəsində oxu zalı, yan qalereyalar, pilləkənlər və kitab rəfləri arasında döyüş gedir. Silah, oyunçu və kitabxana modelləri Three.js ilə yaradılır.
+
+![Oyunun giriş ekranı](public/cover.webp)
+
+## Kompüterdə işə salmaq
+
+Node.js 22 və ya daha yeni versiya lazımdır. Reponun əsas qovluğunda bu əmrləri icra et.
+
+```sh
+npm ci
+npm start
+```
+
+[Oyunu aç](http://localhost:3000). WebGL 2 dəstəyi olan masaüstü brauzer, klaviatura və siçan lazımdır. Serverin portunu `PORT` mühit dəyişəni ilə seçə bilərsən. Avtomatik sınaqları `npm test` işə salır.
+
+## Dostlarla oynamaq
+
+1. Hamı eyni serverin ünvanını açmalıdır. Eyni Wi-Fi şəbəkəsində dostların server kompüterinin yerli IP ünvanını və portunu yaza bilərlər, məsələn `http://192.168.1.25:3000`.
+2. **Özəl otaq → Otaq yarat** seç. Sol yuxarıda görünən altı simvolluq kodu paylaş. Kodu Esc menyusundan da kopyalamaq olur.
+3. Digər oyunçular **Özəl otaq** bölməsində həmin kodu yazıb **Qoşul** düyməsini sıxırlar.
+
+**Döyüşə başla** açıq otağa qoşur. Boş yerlərdə botlar oynayır. Son insan otaqdan çıxanda server otağı silir. Raund 30 xalda və ya 5 dəqiqədə bitir. Yeni raund 8 saniyə sonra başlayır.
+
+## İnternetə yerləşdirmək
+
+[Render ilə yerləşdirməni aç](https://render.com/deploy?repo=https://github.com/EmilAbdulxaliqov/point-blank-clone). Hesabında yerləşdirməni təsdiqlədikdən sonra xidmətin verdiyi HTTPS ünvanını dostlarınla paylaş. Pulsuz xidmət fəaliyyətsiz qaldıqda dayana bilər.
+
+Alternativ olaraq Node.js və WebSocket dəstəyi olan serverdə `npm ci --omit=dev` və `npm start` əmrlərindən istifadə et. Docker üçün aşağıdakı əmrlər mövcuddur.
+
+```sh
+docker build -t arxiv-fps .
+docker run --rm -p 3000:3000 arxiv-fps
+```
+
+Otaqlar bir Node.js prosesinin yaddaşında saxlanır. Bir instansiya işlət. Proksi istifadə edirsənsə, `/socket.io/` üçün WebSocket bağlantısına və HTTP sorğularına icazə ver. GitHub Pages kimi yalnız statik faylları təqdim edən xidmətlər oyun serverini işlətmir. Özəl otaq kodu dostlarla oyunu təşkil etmək üçündür. Bu versiyada hesab sistemi və daimi statistika yoxdur.
+
+## İdarəetmə
+
+| Düymə | Funksiya |
+| --- | --- |
+| W A S D | Hərəkət |
+| Sol Shift | Qaçış |
+| Boşluq | Tullanma |
+| Sol klik | Atəş |
+| Sağ klik | Nişan alma |
+| R | Darağı dəyişmək |
+| Tab | Nəticələr |
+| Esc | Menyu, səs, qrafika və həssaslıq |
+
+## Texniki quruluş
+
+- `server.js` HTTP fayllarını, Socket.IO bağlantılarını və otaqları idarə edir.
+- `match.js` hərəkəti, botların marşrutunu, atəş sürətini, zərəri və xalları serverdə hesablayır.
+- `public/world.js` xəritənin ölçülərini, toqquşma və atış hesablamalarını saxlayır.
+- `public/models.js` və `public/scene.js` modelləri, materialları, kameranı və radarı yaradır.
+- `public/game.js` menyunu, idarəetməni, səsi və serverlə sinxronlaşmanı təmin edir.
+
+Menyu üçün yaradılmış fon şəkli oyun səhnəsindən ayrıdır. Şriftlər Inter və Anton, kitabxanalar Three.js və Socket.IO-dur. Bu müstəqil layihədə orijinal xəritə və modellər istifadə olunur.

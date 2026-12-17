@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="az">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>ARXİV • Səngər FPS</title>
+    <link rel="icon" href="logo.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="preload" href="cover.webp" as="image" />
+    <script type="importmap">
+      { "imports": { "three": "/three.js" } }
+    </script>
+  </head>
+  <body>
+    <svg style="display: none" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="sound" viewBox="0 0 24 24">
+        <path d="M11 4 5 9H2v6h3l6 5zM15 8q4 4 0 8m3-11q7 7 0 14" />
+      </symbol>
+      <symbol id="mute" viewBox="0 0 24 24">
+        <path d="M11 4 5 9H2v6h3l6 5zM16 9l6 6m0-6-6 6" />
+      </symbol>
+      <symbol id="gear" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="3.2" />
+        <path
+          d="m10 2-.7 2.5L7 5.8 4.5 5 2.4 8.6l1.9 1.9v3l-1.9 1.9L4.5 19l2.5-.8 2.3 1.3L10 22h4l.7-2.5 2.3-1.3 2.5.8 2.1-3.6-1.9-1.9v-3l1.9-1.9L19.5 5l-2.5.8-2.3-1.3L14 2z"
+        />
+      </symbol>
+      <symbol id="team" viewBox="0 0 24 24">
+        <circle cx="9" cy="8" r="3.5" />
+        <path
+          d="M2 20v-1q0-4 5-4h4q5 0 5 4v1M16 5a3.4 3.4 0 0 1 0 6.5m2 3.5q4 0 4 5"
+        />
+      </symbol>
+      <symbol id="user" viewBox="0 0 24 24">
+        <circle cx="12" cy="7.5" r="4" />
+        <path d="M5 21v-1q0-5 5-5h4q5 0 5 5v1" />
+      </symbol>
+      <symbol id="pen" viewBox="0 0 24 24">
+        <path d="m3 21 5-1L21 7l-4-4L4 16zM14 6l4 4" />
+      </symbol>
+      <symbol id="time" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 6v6l4 2" />
+      </symbol>
+      <symbol id="aim" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8" />
+        <path d="M12 1v6m0 10v6M1 12h6m10 0h6" />
+        <circle cx="12" cy="12" r="1" />
+      </symbol>
+      <symbol id="lock" viewBox="0 0 24 24">
+        <rect x="4.5" y="10" width="15" height="11" rx="2" />
+        <path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" />
+      </symbol>
+      <symbol id="keys" viewBox="0 0 24 24">
+        <rect x="1" y="5" width="22" height="14" rx="2" />
+        <path stroke-dasharray=".3 3.2" d="M5 9h15M5 12h15" />
+        <path d="M8 15h8" />
+      </symbol>
+      <symbol id="pin" viewBox="0 0 24 24">
+        <path d="M20 10q0 5-8 12Q4 15 4 10a8 8 0 1 1 16 0z" />
+        <circle cx="12" cy="10" r="3" />
+      </symbol>
+      <symbol id="close" viewBox="0 0 24 24">
+        <path d="m5 5 14 14M19 5 5 19" />
+      </symbol>
+    </svg>
+    <main id="menu">
+      <header>
+        <div class="brand"><img src="logo.svg" alt="" />SƏNGƏR</div>
+        <div id="online">Qoşulur</div>
+        <button id="audio" class="square" aria-label="Səs">
+          <svg><use href="#sound" /></svg>
+        </button>
+        <button class="square settings" aria-label="Ayarlar">
+          <svg><use href="#gear" /></svg>
+        </button>
+      </header>
+      <section id="lobby">
+        <div class="eyebrow">KOMANDA DÖYÜŞÜ</div>
+        <h1>ARXİV</h1>
+        <div class="spec">
+          <span
+            ><svg><use href="#team" /></svg>4v4</span
+          ><i></i
+          ><span
+            ><svg><use href="#aim" /></svg>30 xal</span
+          ><i></i
+          ><span
+            ><svg><use href="#time" /></svg>5 dəq</span
+          >
+        </div>
+        <label class="field"
+          ><svg><use href="#user" /></svg
+          ><input
+            id="nickname"
+            placeholder="Oyunçu adı"
+            maxlength="16"
+            autocomplete="off"
+            aria-label="Oyunçu adı" /><svg><use href="#pen" /></svg
+        ></label>
+        <button class="primary" id="quick">
+          <svg viewBox="0 0 20 20" fill="currentColor" stroke="none">
+            <path d="M4 2v16l14-8z" /></svg
+          >DÖYÜŞƏ BAŞLA<span class="stripes"></span>
+        </button>
+        <button id="private">
+          <svg><use href="#lock" /></svg>ÖZƏL OTAQ
+        </button>
+      </section>
+      <footer>
+        <button class="help">
+          <svg><use href="#keys" /></svg>İdarəetmə
+        </button>
+        <span
+          ><svg><use href="#pin" /></svg>Mərkəzi Kitabxana</span
+        >
+      </footer>
+    </main>
+    <section id="hud" hidden>
+      <div id="score">
+        <b>0</b>
+        <div><strong>05:00</strong><small>30 XAL</small></div>
+        <b>0</b>
+      </div>
+      <canvas width="300" height="400" id="radar"></canvas
+      ><button id="roomCode" hidden></button>
+      <div id="labels"></div>
+      <div id="feed"></div>
+      <div id="cross"></div>
+      <div id="hit"></div>
+      <div id="hurt"></div>
+      <div id="notice"></div>
+      <div id="killed"></div>
+      <div id="health">
+        ✚ <span>100</span>
+        <div></div>
+      </div>
+      <div id="ammo"><small>KAR-30</small><span>30</span> / ∞</div>
+      <div id="board" hidden></div>
+      <div id="hint">ESC · Menyu &nbsp; TAB · Nəticələr</div>
+    </section>
+    <dialog id="popup">
+      <button id="closeBtn" class="square" aria-label="Bağla">
+        <svg><use href="#close" /></svg>
+      </button>
+      <section id="rooms">
+        <h2>Özəl otaq</h2>
+        <p>Yeni otaq yarat və altı simvolluq kodu dostlarınla paylaş.</p>
+        <button id="create" class="primary">OTAQ YARAT</button>
+        <form id="enter">
+          <label class="field"
+            ><input
+              id="code"
+              required
+              placeholder="Otaq kodu"
+              minlength="6"
+              maxlength="6"
+              autocomplete="off"
+              aria-label="Otaq kodu" /></label
+          ><button>QOŞUL</button>
+        </form>
+      </section>
+      <section id="options">
+        <h2>Ayarlar</h2>
+        <label
+          >Siçan həssaslığı <input type="range" id="sense" min="1" max="20"
+        /></label>
+        <label
+          >Səs səviyyəsi <input type="range" id="volume" min="0" max="100"
+        /></label>
+        <label
+          >Qrafika
+          <select id="quality">
+            <option value="0.65">Aşağı</option>
+            <option value="1">Orta</option>
+            <option value="1.5">Yüksək</option>
+          </select></label
+        >
+        <button class="primary done">YADDA SAXLA</button>
+      </section>
+      <section id="controls">
+        <h2>İdarəetmə</h2>
+        <dl>
+          <dt>Hərəkət</dt>
+          <dd>W A S D</dd>
+          <dt>Qaçış</dt>
+          <dd>Shift</dd>
+          <dt>Tullanma</dt>
+          <dd>Boşluq</dd>
+          <dt>Atəş</dt>
+          <dd>Sol klik</dd>
+          <dt>Nişan alma</dt>
+          <dd>Sağ klik</dd>
+          <dt>Darağı dəyiş</dt>
+          <dd>R</dd>
+          <dt>Nəticələr</dt>
+          <dd>Tab</dd>
+          <dt>Menyu</dt>
+          <dd>Esc</dd>
+        </dl>
+        <p>
+          30 xala ilk çatan komanda qalib gəlir. Oyunçu qoşulanda botlardan
+          birini əvəz edir.
+        </p>
+      </section>
+      <section id="pause">
+        <h2>Oyun menyusu</h2>
+        <p id="pausetext"></p>
+        <button class="primary done">DAVAM ET</button
+        ><button id="copy">OTAQ KODUNU KOPYALA</button
+        ><button class="settings">AYARLAR</button
+        ><button class="help">İDARƏETMƏ</button
+        ><button id="exit">DÖYÜŞDƏN ÇIX</button>
+      </section>
+    </dialog>
+    <div id="toast" hidden></div>
+    <script src="/socket.io/socket.io.js"></script>
+    <script type="module" src="game.js"></script>
+  </body>
+</html>
