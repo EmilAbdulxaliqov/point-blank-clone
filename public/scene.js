@@ -99,6 +99,7 @@ export function engine() {
   function select(n) {
     if (slot === n) return
     if (gun) overlay.remove(gun)
+    zoom = kick = 0
     slot = n
     gun = models[n] ??= rifle(true, n)
     flash.position.z = -gun.userData.length - 0.05
@@ -107,17 +108,6 @@ export function engine() {
     gun.add(flash, flare)
     overlay.add(gun)
   }
-  const ice = new T.Mesh(
-    new T.OctahedronGeometry(1),
-    new T.MeshBasicMaterial({
-      color: 0x61dfff,
-      transparent: true,
-      opacity: 0.46,
-      depthWrite: false,
-    }),
-  )
-  ice.scale.set(0.72, 1.26, 0.7)
-  ice.position.y = 0.91
   const flame = new T.Mesh(
     new T.OctahedronGeometry(0.35),
     new T.MeshBasicMaterial({
@@ -141,10 +131,9 @@ export function engine() {
   shadow.position.y = 0.014
   for (let id = 0; id < 8; id++) {
     const a = operator(id % 2, third[0])
-    a.ice = ice.clone()
     a.flame = flame.clone()
     a.slot = 0
-    a.root.add(shadow.clone(), a.ice, a.flame)
+    a.root.add(shadow.clone(), a.flame)
     scene.add(a.root)
     a.label = document.createElement('span')
     a.label.style.setProperty('--team', colors[id % 2])
@@ -195,10 +184,101 @@ export function engine() {
     scene.add(line)
     rays.push({ line, time: 0 })
   }
+  // Reuse short sprays of splinters and sparks. All impacts share one draw.
+  const count = 16,
+    perHit = 5,
+    sparks = []
+  const geometry = new T.BufferGeometry()
+  const positions = new T.BufferAttribute(
+    new Float32Array(count * perHit * 6),
+    3,
+  )
+  const tint = new T.BufferAttribute(new Float32Array(count * perHit * 6), 3)
+  geometry.setAttribute('position', positions)
+  geometry.setAttribute('color', tint)
+  const spray = new T.LineSegments(
+    geometry,
+    new T.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    }),
+  )
+  spray.frustumCulled = false
+  scene.add(spray)
+  for (let n = 0; n < count; n++)
+    sparks.push({
+      time: 0,
+      point: new T.Vector3(),
+      color: new T.Color(),
+      vel: Array.from({ length: perHit }, () => new T.Vector3()),
+    })
+  let impactSlot = 0
+  function impact(event, source) {
+    if (!event.surface && event.hit === undefined) return
+    const slot = sparks[impactSlot++ % count]
+    slot.point.fromArray(event.end)
+    const toward = tip
+      .set(source.x, source.y + EYE, source.z)
+      .sub(slot.point)
+      .normalize()
+    slot.point.addScaledVector(toward, 0.06)
+    slot.time = 0.135
+    const colors = {
+      glass: 0x9feaff,
+      wood: 0xf8a959,
+      stone: 0xe0d8c8,
+      metal: 0xffdc76,
+    }
+    slot.color.set(
+      event.surface
+        ? colors[event.surface]
+        : event.head
+          ? 0xffd36c
+          : guns[event.gun].color,
+    )
+    for (const v of slot.vel) {
+      v.set(
+        Math.random() - 0.5,
+        Math.random() - 0.34,
+        Math.random() - 0.5,
+      ).normalize()
+      v.addScaledVector(toward, 0.72).multiplyScalar(
+        (event.surface ? 2.9 : 1.6) * (0.6 + Math.random()),
+      )
+    }
+  }
+  function drawImpacts(dt) {
+    let i = 0
+    for (const spark of sparks) {
+      if (spark.time <= 0) continue
+      const age = 0.15 - spark.time
+      for (const v of spark.vel) {
+        for (const t of [age, age + 0.027]) {
+          vec.copy(spark.point).addScaledVector(v, t)
+          vec.y -= 5 * t * t
+          positions.setXYZ(i, vec.x, vec.y, vec.z)
+          const c = spark.color,
+            k = spark.time * 10
+          tint.setXYZ(i++, c.r * k, c.g * k, c.b * k)
+        }
+      }
+      spark.time -= dt
+    }
+    spray.visible = i > 0
+    if (i) {
+      geometry.setDrawRange(0, i)
+      positions.needsUpdate = tint.needsUpdate = true
+    }
+  }
   let cursor = 0
   function fire(e, me, ps) {
     if (!e.end) return
-    if (e.id === me.id && !e.secondary) kick = e.gun === 1 ? 1.65 : 1
+    impact(e, ps[e.id])
+    if (e.id === me.id && !e.secondary && e.gun === me.gun) {
+      kick = [1, 1.65, 0.82, 0.64, 1.5, 1.1, 0.77, 1.24][e.gun]
+    }
     if (e.id === me.id && !e.from && ![2, 5, 6, 7].includes(e.gun)) return
     const p = ps[e.id],
       v = dir(p.yaw, p.pitch)
@@ -245,17 +325,21 @@ export function engine() {
     select(me.gun)
     const w = guns[me.gun]
     const lerp = 1 - Math.exp(-dt * 18)
-    zoom += ((aim.ads && !me.load && !me.swap && me.hp ? 1 : 0) - zoom) * lerp
+    // Keep the optical centre and projection fixed throughout the bolt cycle.
+    const scoped = me.gun === 1 && aim.ads && !!me.hp && !me.swap
+    if (me.gun === 1) zoom = scoped ? 1 : 0
+    else
+      zoom += ((aim.ads && !me.load && !me.swap && me.hp ? 1 : 0) - zoom) * lerp
     if (aim.walk) stride += dt * (aim.sprint ? 15 : 10)
     eyePosition.set(me.x, me.y + (me.hp ? EYE : 0.56), me.z)
     const snap =
       life !== me.life || camera.position.distanceToSquared(eyePosition) > 2
     camera.position.lerp(eyePosition, snap ? 1 : 1 - Math.exp(-dt * 50))
     life = me.life
-    camera.rotation.set(aim.pitch + kick * 0.009, aim.yaw, 0)
+    camera.rotation.set(aim.pitch, aim.yaw, 0)
     camera.fov = 73 - (73 - w.fov) * zoom
-    const scoped = me.gun === 1 && zoom > 0.87
     scope.hidden = !scoped
+    if (scoped) scope.classList.toggle('cycling', me.ready > 0 || me.load > 0)
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     for (const p of ps) {
@@ -273,7 +357,6 @@ export function engine() {
         a.root.add(a.weapon)
         a.slot = p.gun
       }
-      a.ice.visible = p.frozen > 0
       a.flame.visible = p.burn > 0
       vec.set(p.x, p.y, p.z)
       const dist = r.position.distanceTo(vec)
@@ -318,18 +401,19 @@ export function engine() {
     gun.position.set(
       0.238 * hip + Math.sin(stride) * bob,
       -0.17 - 0.085 * hip - 0.14 * reload + Math.cos(2 * stride) * bob,
-      -0.44 + kick * 0.041 + 0.075 * zoom,
+      -0.44 + kick * (aim.ads ? 0.018 : 0.041) + 0.075 * zoom,
     )
     gun.rotation.set(
-      kick * 0.05 - 0.28 * reload,
+      kick * (aim.ads ? 0.011 : 0.052) - 0.28 * reload,
       0.14 * hip + 0.34 * reload,
       -0.88 * reload,
     )
-    flash.visible = kick > 0.67
+    flash.visible = kick > 0.5
     flash.rotation.z = Math.random() * 5
     flare.intensity = kick * 3
     kick *= Math.exp(-dt * 17)
 
+    drawImpacts(dt)
     renderer.render(scene, camera)
     renderer.clearDepth()
     if (me.hp && !scoped) renderer.render(overlay, eye)

@@ -1,5 +1,7 @@
 // One source for the equipment screen, movement prediction and server rules.
 // Damage is per projectile. Rates are multiples of the 20 ms simulation step.
+export const SLOW_DURATION = 1,
+  SLOW_FACTOR = 0.85
 export const guns = [
   {
     name: 'KAR-30',
@@ -14,13 +16,12 @@ export const guns = [
     load: 1.65,
     fov: 47,
     speed: 1,
-    pitch: 1,
   },
   {
     name: 'AWP',
     kind: 'Snayper',
     effect: 'Uzaq nişan',
-    info: 'Gövdəyə bir vuruş kifayətdir. Sağ kliklə optik nişangahı aç.',
+    info: 'Sağ kliklə optikanı aç və bağla. Hər sol klik bir atəşdir. Gövdəyə bir vuruş kifayətdir.',
     color: '#aaca6e',
     damage: 105,
     head: 150,
@@ -29,13 +30,12 @@ export const guns = [
     load: 2.8,
     fov: 16,
     speed: 0.83,
-    pitch: 0.58,
   },
   {
     name: 'Şaxta',
     kind: 'Kriogen tüfəng',
-    effect: 'Dondurma',
-    info: 'İlk vuruş hədəfi yavaşıdır. 1,5 saniyədə ikinci vuruş onu 0,8 saniyə dondurur.',
+    effect: 'Yavaşlatma',
+    info: 'Hərəkət sürətini 1 saniyəlik 15% azaldır. Təkrar vuruş yalnız müddəti yeniləyir.',
     color: '#70e6ff',
     damage: 24,
     head: 42,
@@ -44,7 +44,6 @@ export const guns = [
     load: 1.85,
     fov: 43,
     speed: 0.96,
-    pitch: 1.55,
   },
   {
     name: 'Qasırğa',
@@ -59,7 +58,6 @@ export const guns = [
     load: 1.2,
     fov: 54,
     speed: 1.15,
-    pitch: 1.4,
   },
   {
     name: 'Tufan',
@@ -75,7 +73,6 @@ export const guns = [
     load: 2.3,
     fov: 53,
     speed: 0.95,
-    pitch: 0.64,
   },
   {
     name: 'Köz',
@@ -90,7 +87,6 @@ export const guns = [
     load: 2,
     fov: 40,
     speed: 0.93,
-    pitch: 0.8,
   },
   {
     name: 'Nəbz',
@@ -105,7 +101,6 @@ export const guns = [
     load: 1.8,
     fov: 45,
     speed: 1,
-    pitch: 1.2,
   },
   {
     name: 'İldırım',
@@ -120,7 +115,6 @@ export const guns = [
     load: 2.1,
     fov: 35,
     speed: 0.92,
-    pitch: 0.74,
   },
 ]
 export const isGun = (n) => Number.isInteger(n) && n >= 0 && n < guns.length

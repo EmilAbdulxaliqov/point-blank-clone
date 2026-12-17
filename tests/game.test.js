@@ -228,23 +228,50 @@ test('switching preserves magazines and cannot bypass the AWP timer', () => {
   for (const bad of [-1, 1.2, '0', guns.length, {}]) m.equip(p, bad)
   assert.equal(p.gun, 1)
 })
-test('ice slows, freezes, releases, and prevents chain freezing', () => {
+test('Şaxta slows horizontal speed by 15% without stacking or disabling jumping', () => {
   const { m, p, q } = duel(2)
+  function checkSpeed(ratio) {
+    for (const mode of [{}, { sprint: true }, { ads: true }]) {
+      const actual = { ...q },
+        normal = { ...q, chill: 0 }
+      const input = { ...idle, ...mode, f: 1, jump: true }
+      move(actual, input)
+      move(normal, input)
+      assert(Math.abs(actual.z - q.z - (normal.z - q.z) * ratio) < 1e-8)
+      assert(actual.y > 0 && actual.y === normal.y)
+    }
+  }
   m.shoot(p)
-  assert(q.chill > 0)
-  steps(m, 0.23)
+  checkSpeed(0.85)
+  steps(m, 0.4)
   m.shoot(p)
-  assert(q.frozen > 0)
-  const z = q.z
-  move(q, { ...idle, f: 1, jump: true })
-  assert.equal(q.z, z)
-  assert.equal(q.y, 0)
-  steps(m, 0.82)
+  checkSpeed(0.85)
+  steps(m, 0.78)
+  checkSpeed(0.85)
+  steps(m, 0.24)
+  checkSpeed(1)
+  assert.equal(q.chill, 0)
+})
+test('confirmed damage is capped by remaining health and does not include overkill', () => {
+  const { m, p, q } = duel(1)
+  q.hp = 43
+  m.shoot(p, true)
+  assert.equal(m.events[0].damage, 43)
+  assert.equal(m.events[0].kill, true)
+})
+test('a miss carries the impact surface for directional audio and particles', () => {
+  const { m, p } = duel(0)
+  p.pitch = -1.45
   m.shoot(p)
-  assert(!q.chill)
-  assert(!q.frozen)
-  move(q, { ...idle, f: 1 })
-  assert(q.z < z)
+  assert.equal(m.events[0].surface, 'stone')
+  assert(Math.abs(m.events[0].end[1]) < 1e-8)
+  assert.equal(m.events[0].damage, undefined)
+  p.x = 4
+  p.z = 0
+  p.y = BRIDGE
+  p.pitch = -1.5
+  m.shoot(p)
+  assert.equal(m.events[1].surface, 'glass')
 })
 test('a light automatic gives a mobility boost, a shotgun fires 8 pellets with one shell', () => {
   const fast = duel(3).p,

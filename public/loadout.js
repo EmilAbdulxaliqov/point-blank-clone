@@ -32,7 +32,7 @@ function art(n) {
   )
 }
 const $ = (id) => document.getElementById(id)
-export function loadout(open, done) {
+export function loadout(open, done, listen) {
   let chosen = Number(localStorage.arxivWeapon),
     preview
   if (!isGun(chosen)) chosen = 0
@@ -83,6 +83,7 @@ export function loadout(open, done) {
   }
   select(chosen)
   document.querySelectorAll('.armory').forEach((b) => (b.onclick = show))
+  $('listen').onclick = () => listen(preview)
   $('equip').onclick = () => {
     select(preview)
     done()

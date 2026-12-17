@@ -15,6 +15,7 @@ for (const file of [
   'scene.js',
   'world.js',
   'arsenal.js',
+  'audio.js',
   'loadout.js',
   'models.js',
   'logo.svg',

@@ -27,12 +27,18 @@ Giriş ekranında **Silah seç** düyməsini sıx. Döyüşdə **B** ilə menyun
 | --- | --- | --- | --- | --- |
 | 1 | KAR-30 | 34 | 30 | Başdan bir vuruşla 100 zərər |
 | 2 | AWP | 105 | 5 | Uzaq məsafə üçün optik nişangah |
-| 3 | Şaxta | 24 | 18 | İlk vuruş yavaşıdır, 1,5 saniyə ərzində ikinci vuruş hərəkəti 0,8 saniyəlik dayandırır |
+| 3 | Şaxta | 24 | 18 | 1 saniyə ərzində hərəkət sürəti 15% azalır. Təkrar vuruş müddəti yeniləyir |
 | 4 | Qasırğa | 18 | 36 | 15% sürətli hərəkət və yüksək atəş tempi |
 | 5 | Tufan | 16 × 8 | 7 | Yaxın məsafədə güclü atəş, sağ kliklə daha az səpələnmə |
 | 6 | Köz | 30 | 20 | Yanma 2 saniyədə əlavə 20 zərər verir |
 | 7 | Nəbz | 25 | 22 | Hər uğurlu vuruş 9 can bərpa edir |
 | 8 | İldırım | 43 | 12 | 5 metr daxilindəki ikinci rəqibə 22 zərər ötürür |
+
+### Nişan alma və səs
+
+AWP ilə sağ klik optikanı açır, növbəti sağ klik bağlayır. Hər sol klik bir atəş açır. Sürgü hərəkət edəndə və daraq dəyişəndə optikanın mərkəzi sabit qalır. Mərkəzdəki sarı nöqtə silahın hələ atəşə hazır olmadığını göstərir. Digər silahlarda nişan almaq üçün sağ düyməni basılı saxla.
+
+Silah seçimi menyusunda **Atəş səsini dinlə** düyməsini sıxaraq silahları müqayisə edə bilərsən. Atəş və zərbə səsləri brauzerdə sintez olunur. Qulaqlıqla atəşin istiqamətini eşitmək olur. Güllənin ağaca, metala, daşa və şüşəyə dəyməsi fərqli səslənir. Nişangahın yanında görünən rəqəm rəqibin itirdiyi canı göstərir.
 
 ## Performans
 

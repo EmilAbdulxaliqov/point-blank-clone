@@ -1,4 +1,4 @@
-import { guns, isGun } from './public/arsenal.js'
+import { guns, isGun, SLOW_DURATION } from './public/arsenal.js'
 import {
   STEP,
   LIMIT,
@@ -142,10 +142,8 @@ export class Match {
       gun: p.bot ? 0 : p.gun,
       ammo: guns[p.bot ? 0 : p.gun].mag,
       magazines: guns.map((g) => g.mag),
-      frozen: 0,
       chill: 0,
       burn: 0,
-      immune: 0,
       burner: null,
       swap: 0,
       load: 0,
@@ -266,7 +264,8 @@ export class Match {
   }
   hurt(p, q, damage, e) {
     if (!q.hp || q.shield > this.elapsed) return false
-    q.hp = Math.max(0, q.hp - damage)
+    e.damage = Math.min(q.hp, damage)
+    q.hp -= e.damage
     e.hit = q.id
     if (!q.hp) {
       q.back = this.elapsed + 3
@@ -274,7 +273,7 @@ export class Match {
       p.kills++
       e.kill = true
       this.scores[p.team]++
-      q.burn = q.frozen = q.chill = 0
+      q.burn = q.chill = 0
     }
     return true
   }
@@ -286,7 +285,7 @@ export class Match {
     p.shield = 0
     // Combine pellets on each victim so a single shell emits just one hit per person.
     const hits = new Map()
-    let end
+    let end, surface
     for (let n = 0; n < (w.pellets || 1); n++) {
       const angle = n * 2.4,
         spread = (ads ? 0.048 : 0.083) * Math.sqrt(n / 7)
@@ -298,7 +297,10 @@ export class Match {
           p.pitch + spread * Math.cos(angle),
         ),
       )
-      if (!n) end = ray.end
+      if (!n) {
+        end = ray.end
+        surface = ray.surface
+      }
       const q = ray.target
       if (!q || q.shield > t) continue
       const hit = hits.get(q) || { damage: 0, head: false, end: ray.end }
@@ -306,7 +308,7 @@ export class Match {
       hit.head ||= ray.head
       hits.set(q, hit)
     }
-    if (!hits.size) this.events.push({ id: p.id, gun: p.gun, end })
+    if (!hits.size) this.events.push({ id: p.id, gun: p.gun, end, surface })
     let secondary = false
     for (const [q, hit] of hits) {
       const e = {
@@ -320,14 +322,7 @@ export class Match {
       this.hurt(p, q, hit.damage, e)
       this.events.push(e)
       if (this.scores[p.team] >= LIMIT) break
-      if (p.gun === 2 && q.hp && !q.immune) {
-        if (q.chill) {
-          q.frozen = 0.8
-          q.immune = 3
-          q.chill = 0
-          e.ice = true
-        } else q.chill = 1.5
-      }
+      if (p.gun === 2 && q.hp) q.chill = SLOW_DURATION
       if (p.gun === 5 && q.hp) {
         q.burn = 2
         q.burner = p.id
@@ -360,7 +355,7 @@ export class Match {
     }
   }
   effects(p) {
-    for (const key of ['frozen', 'immune', 'chill', 'swap'])
+    for (const key of ['chill', 'swap'])
       if (p[key] > 0) p[key] = Math.max(0, p[key] - STEP)
     if (!p.burn) return
     const owner = this.players[p.burner]
@@ -434,7 +429,6 @@ export class Match {
         burner,
         burnLife,
         burnTick,
-        immune,
         inputs,
         path,
         enemy,
@@ -449,6 +443,7 @@ export class Match {
         ...p
       }) => ({
         ...p,
+        ready: Math.max(0, fire - t),
         load: Math.max(0, load - t),
         shield: shield > t,
         back: Math.max(0, back - t),

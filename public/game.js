@@ -1,3 +1,4 @@
+import { mixer } from './audio.js'
 import { guns, isGun } from './arsenal.js'
 import { loadout } from './loadout.js'
 import { engine } from './scene.js'
@@ -33,6 +34,13 @@ let game,
   fireTap = false
 const nick = $('#nickname')
 nick.value = localStorage.arxivName || ''
+const {
+  play: sound,
+  start: audioStart,
+  setVolume,
+  cancel: cancelSounds,
+  shot,
+} = mixer()
 const settings = { volume: 65, sense: 8, quality: 0 }
 for (const key in settings) {
   const el = $('#' + key)
@@ -46,6 +54,7 @@ for (const key in settings) {
     settings[key] = Number(el.value)
     localStorage['arxiv' + key] = el.value
     $('#audio use').setAttribute('href', settings.volume ? '#sound' : '#mute')
+    if (key === 'volume') setVolume(settings.volume)
     if (key === 'quality') game?.quality(settings.quality)
   }
   el.oninput()
@@ -58,54 +67,6 @@ function toast(msg) {
   el.hidden = false
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => (el.hidden = true), 3200)
-}
-let audio, noise
-function sound(type, volume = 1, gun = 0) {
-  if (!audio || !settings.volume) return
-  const t = audio.currentTime,
-    g = audio.createGain()
-  const shot = type === 'shot'
-  const a = shot ? audio.createBufferSource() : audio.createOscillator()
-  if (shot) {
-    a.buffer = noise
-    a.playbackRate.value = guns[gun].pitch
-    const filter = audio.createBiquadFilter()
-    filter.type = 'lowpass'
-    filter.frequency.setValueAtTime(2700, t)
-    filter.frequency.exponentialRampToValueAtTime(120, t + 0.16)
-    a.connect(filter).connect(g)
-  } else {
-    a.frequency.value = {
-      hit: 880,
-      kill: 1300,
-      load: 290,
-      click: 530,
-      hurt: 110,
-    }[type]
-    a.frequency.exponentialRampToValueAtTime(
-      type === 'kill' ? 1800 : 85,
-      t + 0.11,
-    )
-    a.connect(g)
-  }
-  g.connect(audio.destination)
-  g.gain.setValueAtTime(
-    (((shot ? 0.84 : 0.11) * settings.volume) / 100) * volume,
-    t,
-  )
-  g.gain.exponentialRampToValueAtTime(0.0001, t + (shot ? 0.32 : 0.16))
-  a.start()
-  a.stop(t + 0.35)
-}
-function audioStart() {
-  if (!window.AudioContext) return
-  if (!audio) {
-    audio = new AudioContext()
-    noise = audio.createBuffer(1, audio.sampleRate * 0.4, audio.sampleRate)
-    const data = noise.getChannelData(0)
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
-  }
-  audio.resume()
 }
 on('#audio', () => {
   audioStart()
@@ -121,6 +82,7 @@ function show(panel) {
   sound('click')
 }
 function resetInput() {
+  cancelSounds()
   keys.clear()
   aim.shoot = aim.ads = aim.walk = aim.sprint = tab = fireTap = false
 }
@@ -162,6 +124,11 @@ const weapons = loadout(
       lock()
       audioStart()
     }
+  },
+  (n) => {
+    if (!settings.volume) return toast('Səs bağlıdır. Ayarlarda səsi artır.')
+    audioStart()
+    sound('shot' + n, 0.65)
   },
 )
 on('#closeBtn', close)
@@ -302,6 +269,7 @@ window.addEventListener('keydown', (e) => {
     return
   }
   if (isGun(index) && !e.repeat) {
+    if (index !== weapons.slot) aim.ads = false
     weapons.select(index)
     sound('click')
     return
@@ -330,12 +298,19 @@ window.addEventListener('mousemove', (e) => {
 window.addEventListener('mousedown', (e) => {
   if (id === null || paused) return
   if (!document.pointerLockElement) lock()
-  if (e.button === 0) aim.shoot = fireTap = true
-  if (e.button === 2) aim.ads = true
+  if (e.button === 0) {
+    aim.shoot = true
+    // Sample a tap at the instant it happened, not after the next mouse move.
+    fireTap = { yaw: aim.yaw, pitch: aim.pitch, ads: aim.ads }
+  }
+  if (e.button === 2) {
+    aim.ads = weapons.slot === 1 ? !aim.ads : true
+    if (weapons.slot === 1) sound('click', 0.18)
+  }
 })
 window.addEventListener('mouseup', (e) => {
   if (e.button === 0) aim.shoot = false
-  if (e.button === 2) aim.ads = false
+  if (e.button === 2 && weapons.slot !== 1) aim.ads = false
 })
 window.addEventListener('contextmenu', (e) => {
   if (id !== null) e.preventDefault()
@@ -361,7 +336,7 @@ function sendInput() {
   if (!me || paused || state.next || !me.hp || pending.length >= 30) return
   const f = pressed('KeyW') - pressed('KeyS'),
     r = pressed('KeyD') - pressed('KeyA')
-  aim.walk = !!(f || r) && !me.frozen
+  aim.walk = !!(f || r)
   aim.sprint = !!pressed('ShiftLeft')
   const i = {
     seq: seq++,
@@ -369,10 +344,10 @@ function sendInput() {
     life: me.life,
     f,
     r,
-    yaw: aim.yaw,
-    pitch: aim.pitch,
-    ads: aim.ads,
-    shoot: aim.shoot || fireTap,
+    yaw: fireTap?.yaw ?? aim.yaw,
+    pitch: fireTap?.pitch ?? aim.pitch,
+    ads: fireTap?.ads ?? aim.ads,
+    shoot: !!fireTap || (aim.shoot && weapons.slot !== 1),
     sprint: aim.sprint,
     reload: keys.has('KeyR'),
     jump: keys.has('Space'),
@@ -391,26 +366,32 @@ function pulse(el) {
 function events(e, ps) {
   const a = ps[e.id],
     b = ps[e.hit]
-  if (!paused) game.fire(e, me, ps)
-  if (!e.secondary && !paused)
-    sound(
-      'shot',
-      a === ps[id] ? 1 : Math.min(0.4, 2 / Math.hypot(a.x - me.x, a.z - me.z)),
-      e.gun,
-    )
-  if (e.hit === id) {
-    pulse('#hurt')
-    sound('hurt')
+  if (!paused) {
+    game.fire(e, me, ps)
+    shot(e, a, me, aim.yaw)
   }
-  if (e.id === id && b) {
-    $('#hit').style.color = e.kill ? '#ff573e' : 'white'
+  if (e.hit === id && !paused) {
+    pulse('#hurt')
+    sound('hurt', 0.43)
+  }
+  if (e.id === id && b && !paused) {
+    const color = e.kill ? '#ff7256' : e.head ? '#ffcf5d' : '#fff'
+    $('#hit').style.color = color
     pulse('#hit')
-    sound(e.kill ? 'kill' : 'hit')
-    if (e.ice) {
-      $('#killed').textContent = 'DONDURULDU • ' + b.name
-      clearTimeout(killTimer)
-      killTimer = setTimeout(() => ($('#killed').textContent = ''), 850)
-    }
+    if (e.end) sound(e.head ? 'head' : 'hit', 0.47, 0, 0.025)
+    if (e.kill) sound('kill', 0.4, 0, 0.078)
+    const damage = $('#damage')
+    damage.style.color = color
+    damage.textContent = (e.head ? '◎ ' : '') + '−' + e.damage
+    for (const anim of damage.getAnimations()) anim.cancel()
+    damage.animate(
+      [
+        { opacity: 1, transform: 'translateY(4px)' },
+        { opacity: 1, offset: 0.42 },
+        { opacity: 0, transform: 'translateY(-14px)' },
+      ],
+      { duration: 450, easing: 'ease-out' },
+    )
     if (e.kill) {
       $('#killed').textContent =
         (e.head ? 'BAŞDAN VURUŞ' : ' +1 XAL') + '  •  ' + b.name
@@ -491,13 +472,7 @@ function updateHUD(s) {
   const w = guns[me.gun]
   write('#ammo small', me.gun + 1 + '   ' + w.name + ' · ' + w.mag)
   $('#ammo small').style.color = w.color
-  const status = me.frozen
-    ? 'frozen'
-    : me.burn
-      ? 'burn'
-      : me.chill
-        ? 'chill'
-        : ''
+  const status = me.burn ? 'burn' : ''
   if ($('#statusFX').className !== status) $('#statusFX').className = status
   write(
     '#notice',
@@ -505,19 +480,17 @@ function updateHUD(s) {
       ? ''
       : !me.hp
         ? 'Qayıdış • ' + Math.ceil(me.back)
-        : me.frozen
-          ? 'Donduruldun • ' + me.frozen.toFixed(1)
-          : me.burn
-            ? 'Yanırsan'
-            : me.chill
-              ? 'Yavaşladın'
-              : me.load
-                ? 'Daraq dəyişir…'
-                : me.swap
-                  ? w.name
-                  : me.shield
-                    ? 'Qorunma aktivdir'
-                    : '',
+        : me.burn
+          ? 'Yanırsan'
+          : me.chill
+            ? 'Yavaşladın'
+            : me.load
+              ? 'Daraq dəyişir…'
+              : me.swap
+                ? w.name
+                : me.shield
+                  ? 'Qorunma aktivdir'
+                  : '',
   )
   $('#cross').hidden = !me.hp || !!me.load
 }
@@ -529,9 +502,13 @@ socket.on('state', (s) => {
     aim.yaw = p.yaw
     aim.pitch = 0
     pending = []
-    fireTap = false
+    fireTap = aim.shoot = aim.ads = false
   }
-  if (p.load && !me?.load && !paused) sound('load')
+  if (!p.hp || p.gun !== me?.gun || p.life !== me?.life) cancelSounds()
+  if (p.load && !me?.load && !paused) {
+    sound('load', 0.44, -0.08, 0, true)
+    sound('bolt', 0.39, 0.1, Math.max(0.1, p.load - 0.23), true)
+  }
   me = { ...p }
   pending = pending.filter((i) => i.seq > me.ack)
   if (me.hp && !s.next) for (const i of pending) move(me, i)

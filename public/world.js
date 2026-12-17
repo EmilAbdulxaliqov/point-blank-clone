@@ -1,4 +1,4 @@
-import { guns } from './arsenal.js'
+import { guns, SLOW_FACTOR } from './arsenal.js'
 // Shared by the renderer, client prediction and authoritative match simulation.
 export const STEP = 0.02,
   LIMIT = 30,
@@ -98,7 +98,7 @@ export function walkable(x, z, oldY, r = RADIUS) {
   return y <= oldY + 0.15 && clear(x, z, Math.max(oldY, y), r)
 }
 export function move(p, i) {
-  const slow = p.frozen > 0 ? 0 : p.chill > 0 ? 0.52 : 1
+  const slow = p.chill > 0 ? SLOW_FACTOR : 1
   const speed =
     (slow *
       (guns[p.gun]?.speed ?? 1) *
@@ -112,7 +112,7 @@ export function move(p, i) {
   if (walkable(x, p.z, p.y)) p.x = x
   if (walkable(p.x, z, p.y)) p.z = z
   const floor = floorAt(p.x, p.z, p.y)
-  if (i.jump && slow && p.y <= floor + 0.001 && p.vy <= 0) p.vy = 6
+  if (i.jump && p.y <= floor + 0.001 && p.vy <= 0) p.vy = 6
   // Follow the slope on descent, but allow stepping off a ledge.
   if (p.vy === 0 && p.y - floor < 0.09 && p.y >= floor) p.y = floor
   p.vy -= 18 * STEP
@@ -139,24 +139,33 @@ function intersect(o, v, x, y, z, w, h, d) {
   }
   return lo
 }
-export function wallHit(o, v) {
+export function wallHit(o, v, impact) {
   // The armillary sphere at the centre also blocks a line of fire.
   const y = o[1] - 3.21,
     along = -(o[0] * v[0] + y * v[1] + o[2] * v[2])
   const delta = along * along - (o[0] ** 2 + y * y + o[2] ** 2 - 0.85 ** 2)
   let dist = along > 0 && delta >= 0 ? along - Math.sqrt(delta) : 100
+  let material = dist < 100 ? 'metal' : null
+  if (v[1] < 0 && -o[1] / v[1] < dist) {
+    dist = -o[1] / v[1]
+    material = 'stone'
+  }
   for (const b of blocks) {
     if (b.type === 'step' && o[1] >= b.h && v[1] >= 0) continue
-    dist = Math.min(
-      dist,
-      intersect(o, v, b.x, b.base + b.h / 2, b.z, b.w, b.h, b.d),
-    )
+    const contact = intersect(o, v, b.x, b.base + b.h / 2, b.z, b.w, b.h, b.d)
+    if (contact >= dist) continue
+    dist = contact
+    if (impact)
+      material =
+        b.type === 'glass' ? 'glass' : b.type === 'globe' ? 'metal' : 'wood'
   }
+  if (impact) impact.surface = material
   return dist
 }
 export function trace(p, players, v) {
   const o = [p.x, p.y + EYE, p.z]
-  let dist = wallHit(o, v),
+  const impact = {}
+  let dist = wallHit(o, v, impact),
     target = null,
     head = false
   for (const q of players) {
@@ -169,5 +178,10 @@ export function trace(p, players, v) {
       head = skull < body
     }
   }
-  return { target, head, end: o.map((n, i) => n + dist * v[i]) }
+  return {
+    target,
+    head,
+    surface: target ? null : impact.surface,
+    end: o.map((n, i) => n + dist * v[i]),
+  }
 }

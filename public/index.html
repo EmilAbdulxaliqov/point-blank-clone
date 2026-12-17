@@ -124,7 +124,22 @@
       </footer>
     </main>
     <section id="hud" hidden>
-      <div id="scope" hidden></div>
+      <div id="scope" hidden>
+        <svg viewBox="-400 -400 800 800" class="reticle" aria-hidden="true">
+          <circle r="389" stroke="#16171a" stroke-width="6" />
+          <circle r="383" stroke="#ffffff44" stroke-width="1" />
+          <path d="M-388 0H-120 M120 0H388 M0 388V120" stroke-width="5" />
+          <path
+            d="M-388 0H-6 M6 0H388 M0 -388V-6 M0 6V388"
+            stroke-width="1.4"
+          />
+          <path
+            d="M-120 -7v14 M-90 -4v8 M-60 -6v12 M-30 -3v6 M120 -7v14 M90 -4v8 M60 -6v12 M30 -3v6 M-4 -30h8 M-6 -60h12 M-4 -90h8 M-5 30h10 M-8 60h16 M-12 90h24 M-16 120h32"
+            stroke-width="2"
+          />
+          <circle class="dot" r="2.6" stroke-width="1.2" />
+        </svg>
+      </div>
       <div id="statusFX"></div>
       <div id="score">
         <b>0</b>
@@ -137,6 +152,7 @@
       <div id="feed"></div>
       <div id="cross"></div>
       <div id="hit"></div>
+      <div id="damage"></div>
       <div id="hurt"></div>
       <div id="notice"></div>
       <div id="killed"></div>
@@ -166,7 +182,12 @@
           </div>
           <div id="stats"></div>
         </div>
-        <button id="equip" class="primary">SİLAHI SEÇ</button>
+        <div id="weaponActions">
+          <button id="listen">
+            <svg><use href="#sound" /></svg>Atəş səsini dinlə
+          </button>
+          <button id="equip" class="primary">SİLAHI SEÇ</button>
+        </div>
       </section>
       <section id="rooms">
         <h2>Özəl otaq</h2>
@@ -217,6 +238,8 @@
           <dd>Sol klik</dd>
           <dt>Nişan alma</dt>
           <dd>Sağ klik</dd>
+          <dt>AWP optikası</dt>
+          <dd>Sağ kliklə aç / bağla</dd>
           <dt>Silah seçimi</dt>
           <dd>B / 1–8</dd>
           <dt>Darağı dəyiş</dt>
